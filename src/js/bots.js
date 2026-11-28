@@ -19,9 +19,9 @@ export const BOT_LEVEL = { easy: '쉬움', normal: '보통', hard: '어려움' }
 const PROFILE = {
   // hints: 차수당 힌트 개수 범위 · band: 차수별 목표 점수 구간 · decoy: 미끼 힌트 확률
   // guess*: 추리 성향 (useTop: 참고할 힌트 수, pick: 상위 몇 개 중 고를지, tier: 봉투 단어 목록 활용, verify: 실제 채점 검증 수, slip: 실수 확률)
-  easy: { hints: [7, 10], band: [[55, 85], [62, 88], [70, 92]], decoy: 0.1, think: [3500, 7000], useTop: 2, pick: 8, tier: false, verify: 0, slip: 0.4, pieceP: 0.3 },
-  normal: { hints: [6, 9], band: [[38, 72], [45, 80], [55, 86]], decoy: 0.2, think: [3000, 6500], useTop: 4, pick: 5, tier: false, verify: 0, slip: 0.25, pieceP: 0.5 },
-  hard: { hints: [5, 8], band: [[25, 62], [35, 72], [45, 80]], decoy: 0.3, think: [2500, 6000], useTop: 99, pick: 3, tier: true, verify: 6, slip: 0.3, pieceP: 0.8 },
+  easy: { hints: [7, 10], band: [[75, 92], [78, 93], [82, 94.5]], decoy: 0, think: [3500, 7000], useTop: 2, pick: 8, tier: false, verify: 0, slip: 0.4, pieceP: 0.3 },
+  normal: { hints: [6, 9], band: [[62, 88], [68, 90], [74, 93]], decoy: 0.08, think: [3000, 6500], useTop: 4, pick: 5, tier: false, verify: 0, slip: 0.25, pieceP: 0.5 },
+  hard: { hints: [5, 8], band: [[50, 82], [58, 86], [66, 90]], decoy: 0.15, think: [2500, 6000], useTop: 99, pick: 3, tier: true, verify: 6, slip: 0.3, pieceP: 0.8 },
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -164,24 +164,26 @@ export class BotBrain {
     const t = max > 1 ? k / (max - 1) : 0.5;
     const center = lo + (hi - lo) * (0.25 + 0.55 * t);
     const ok = (x) => x.s < STOP_SCORE && !used.has(x.w) && !D.checkHint(hidden, x.w, used);
-    const level = 2; // 모든 AI는 아주 흔한 일상어만 사용
-    const pool = D.bandCommon(hidden, 0, 1500, level).filter(ok);
+    // 후보: 아주 흔한 일상어 + 흔한 말 (점수 높은 순)
+    const pool = [...D.bandCommon(hidden, 0, 1500, 2), ...D.bandCommon(hidden, 0, 400, 1)]
+      .filter((x, n, a) => ok(x) && a.findIndex((y) => y.i === x.i) === n)
+      .sort((x, y) => y.s - x.s);
     const prev = mine.map((x) => D.wordIndex(x.w)).filter((x) => x !== undefined);
     // 이전 힌트와 너무 비슷한 단어는 피해서 다양하게
     const fresh = (x) => prev.every((pi) => D.adjSim(pi, x.i) < 0.5);
     let pick = null;
-    // 미끼 힌트: 이전 힌트와는 비슷하지만 히든 워드와는 먼 단어로 헷갈리게
+    // 미끼 힌트: 이전 힌트와는 비슷하지만 히든 워드와는 조금 먼 단어 (너무 낮은 단어는 쓰지 않음)
     if (k > 0 && prev.length && Math.random() < P.decoy) {
-      const base = prev[randInt(prev.length)];
-      const near = new Set(D.neighborIdx(base, 60));
-      const dec = pool.length ? D.bandCommon(hidden, 0, 6000, level).filter((x) => ok(x) && near.has(x.i) && x.s >= 12 && x.s <= 38) : [];
+      const near = new Set(D.neighborIdx(prev[randInt(prev.length)], 60));
+      const dec = pool.filter((x) => near.has(x.i) && x.s >= 40 && x.s <= 62);
       if (dec.length) pick = dec[randInt(dec.length)];
     }
     if (!pick) {
       let cands = pool.filter((x) => Math.abs(x.s - center) <= 9 && fresh(x));
       if (cands.length < 3) cands = pool.filter((x) => x.s >= lo - 6 && x.s <= hi + 4 && fresh(x));
       if (cands.length < 2) cands = pool.filter((x) => x.s >= lo - 12 && x.s <= hi + 6);
-      if (!cands.length) cands = pool.slice(8, 60);
+      // 목표대에 단어가 없으면: 남은 단어 중 점수가 가장 높은 몇 개에서 고름
+      if (!cands.length) cands = pool.slice(0, 4);
       if (!cands.length) return;
       pick = cands[randInt(cands.length)];
     }

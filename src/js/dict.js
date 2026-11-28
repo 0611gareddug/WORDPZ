@@ -129,6 +129,13 @@ function zScore(z) {
   return 98.6;
 }
 // 가장 가까운 3개는 95% 이상(STOP), 10위까지는 90% 이상 (AI 근접 단어 공개용)
+// 순위 보조 곡선: 관련 단어가 30%대로 뚝 떨어지는 절벽을 완만하게 (사전 전체 순위 기준)
+const RK = [[1, 99], [10, 88], [30, 80], [100, 70], [300, 57], [1000, 42], [3000, 28], [10000, 14], [38000, 3]].map(([r, v]) => [Math.log(r), v]);
+function rankSoft(r) {
+  const x = Math.log(Math.max(1, r));
+  for (let k = 1; k < RK.length; k++) if (x <= RK[k][0]) { const [x0, y0] = RK[k - 1]; const [x1, y1] = RK[k]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+  return 2;
+}
 const RANK_FLOOR = [0, 97.6, 96.6, 95.6, 94.4, 93.4, 92.6, 91.8, 91.1, 90.5, 90.0, 89.5, 89.0];
 
 /*! javascript-obfuscator:disable */
@@ -241,7 +248,7 @@ const relKey = (a, b) => (a < b ? a * 65536 + b : b * 65536 + a);
 function scoreIdx(p, i) {
   const r = p.rank[i];
   if (!r) return 0;
-  let s = zScore(p.Z[i]);
+  let s = Math.max(zScore(p.Z[i]), rankSoft(r) * 0.95);
   if (r < RANK_FLOOR.length) s = Math.max(s, RANK_FLOOR[r]);
   if (rel.has(relKey(p.hi, i))) {
     // 관계적 구조 보정: 부분↔전체·상하위 관계면 최소 70~85%
