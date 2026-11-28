@@ -448,27 +448,119 @@ button { cursor: pointer; }
 .rec-hints span.st { border-color: rgba(210, 73, 61, .5); color: #ffb3aa; }
 .rec-hints span.nr { border-style: dashed; border-color: rgba(106, 143, 209, .6); }
 
-/* ───────── 튜토리얼 플레이어 ───────── */
-.tut { position: fixed; inset: 0; z-index: 95; background: #050403; display: flex; flex-direction: column; }
-.tut-stage { position: relative; flex: 1; overflow: hidden; display: grid; place-items: center; }
-.tut-stage::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(216, 180, 90, .12), transparent 60%); }
-.scene { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px 18px 110px; }
-.scene > div { width: min(680px, 100%); text-align: center; }
-.tut-cap { position: absolute; left: 0; right: 0; bottom: 18px; padding: 0 18px; text-align: center; }
-.tut-cap span { display: inline-block; max-width: 760px; padding: 10px 16px; background: rgba(0, 0, 0, .72); border-radius: 10px; font-size: clamp(15px, 3.8vw, 19px); font-weight: 500; line-height: 1.5; border: 1px solid rgba(216, 180, 90, .18); }
-.tut-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(12px + var(--safe-b)); background: #0c0a07; border-top: 1px solid var(--line); }
-.tut-prog { flex: 1; height: 4px; border-radius: 3px; background: rgba(216, 180, 90, .15); overflow: hidden; position: relative; cursor: pointer; }
-.tut-prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gold-grad); }
-.tut-time { font-family: var(--disp); font-size: 12px; color: var(--muted); min-width: 74px; text-align: right; }
-.t-anim { animation: tIn .9s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes tIn { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
-.t-title { font-family: var(--serif); font-weight: 900; font-size: clamp(28px, 7vw, 44px); margin: 0 0 6px; }
-.t-kicker { font-family: var(--disp); font-size: 12px; letter-spacing: .4em; color: var(--gold); margin-bottom: 10px; }
-.t-cards { display: grid; gap: 10px; text-align: left; }
-.t-card { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: rgba(23, 19, 13, .9); }
-.t-card b { font-family: var(--serif); color: var(--gold2); font-size: 17px; }
-.t-card .ex { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.t-big-num { font-family: var(--disp); font-weight: 900; font-size: clamp(50px, 16vw, 96px); line-height: 1; }
+/* ───────── 튜토리얼 ───────── */
+.tut { position: fixed; inset: 0; z-index: 95; background: #070605; display: flex; flex-direction: column; }
+.tut::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 30% 40%, rgba(216, 180, 90, .13), transparent 60%); }
+.tut-head { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid rgba(216, 180, 90, .14); }
+.tut-count { color: var(--gold2); font-size: 14px; letter-spacing: .1em; }
+.tut-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: clamp(16px, 4vw, 56px); padding: 18px clamp(16px, 4vw, 56px); max-width: 1180px; width: 100%; margin: 0 auto; }
+.tut-visual { display: grid; place-items: center; min-height: 0; height: 100%; }
+.tv-fit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); transform-origin: center center; display: grid; place-items: center; }
+.tv { display: grid; place-items: center; }
+.tut-visual { position: relative; overflow: hidden; align-self: stretch; }
+.tut-text { align-self: center; max-height: 100%; overflow-y: auto; }
+.tut-title { font-family: var(--serif); font-weight: 900; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.2; margin: 6px 0 18px; color: var(--ink); }
+.tut-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: ln; }
+.tut-lines li {
+  counter-increment: ln; position: relative; padding: 14px 16px 14px 50px; border-radius: 14px;
+  font-size: clamp(17px, 1.9vw, 21px); line-height: 1.6; font-weight: 500; color: #8d8370;
+  background: rgba(23, 19, 13, .6); border: 1px solid rgba(216, 180, 90, .1); transition: color .35s, background .35s, border-color .35s, transform .35s;
+  word-break: keep-all;
+}
+.tut-lines li::before { content: counter(ln); position: absolute; left: 14px; top: 14px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-family: var(--disp); font-size: 13px; font-weight: 700; color: var(--dim); border: 1px solid rgba(216, 180, 90, .25); }
+.tut-lines li.done { color: #c9bfa8; }
+.tut-lines li.cur { color: #fff8e6; background: linear-gradient(90deg, rgba(216, 180, 90, .18), rgba(216, 180, 90, .05)); border-color: var(--gold); transform: translateX(4px); }
+.tut-lines li.cur::before { background: var(--gold-grad); color: #1b1407; border-color: transparent; }
+.tut-bar { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(12px + var(--safe-b)); background: #0c0a07; border-top: 1px solid var(--line); }
+.tut-bar .icon-btn { width: 46px; height: 46px; }
+.tut-play { background: var(--gold-grad) !important; color: #1b1407 !important; }
+.tut-dots { flex: 1; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.tut-dots button { width: 22px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: rgba(216, 180, 90, .18); }
+.tut-dots button.past { background: rgba(216, 180, 90, .5); }
+.tut-dots button.on { background: var(--gold-grad); width: 34px; }
+.t-anim { animation: tIn .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes tIn { from { opacity: 0; transform: translateY(14px); } }
+.t-kicker { font-family: var(--disp); font-size: 13px; letter-spacing: .3em; color: var(--gold); }
+/* 단계별 등장 */
+.tut [data-at] { opacity: 0; transform: translateY(10px) scale(.98); transition: opacity .5s ease, transform .5s cubic-bezier(.2, .8, .2, 1); }
+.tut [data-at].shown { opacity: 1; transform: none; }
+/* 휴대폰 화면 예시 */
+.tphone { width: 330px; min-height: 470px; border-radius: 34px; padding: 10px; background: linear-gradient(145deg, #3a3020, #14100a); box-shadow: 0 30px 80px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(216, 180, 90, .35); }
+.tphone-in { min-height: 450px; height: 100%; border-radius: 26px; overflow: hidden; background: #0d0b08; display: flex; flex-direction: column; border: 1px solid rgba(0, 0, 0, .6); }
+.tp-bar { display: flex; align-items: center; justify-content: center; padding: 14px 12px 10px; font-family: var(--serif); font-weight: 900; font-size: 15px; color: var(--gold2); border-bottom: 1px solid rgba(216, 180, 90, .15); }
+.tp-body { flex: 1; padding: 12px 12px 26px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.tp-body .hint { padding: 7px 10px; }
+.tp-body .hint .w { font-size: 15px; }
+.tp-body .hint .s { font-size: 15px; }
+.tp-body .zone { padding: 8px 10px; }
+.tp-body .zone-range { font-size: 10px; padding: 4px 8px; }
+.tp-body .lot-item { padding: 8px 12px; }
+.tv-env { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+.tv-env .env .seal { width: 24px; height: 24px; font-size: 10px; }
+.tv-words { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 10px; border-radius: 12px; background: rgba(216, 180, 90, .08); border: 1px solid var(--line2); }
+.tv-words span { font-family: var(--serif); font-weight: 900; font-size: 16px; padding: 4px 10px; border-radius: 8px; background: #1f1a12; border: 1px solid var(--line); }
+.tv-note { text-align: center; font-size: 13px; color: var(--gold2); padding: 8px; border-radius: 10px; border: 1px dashed var(--line2); }
+.tv-wc { grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; }
+.tv-wc .wcard { min-height: 64px; font-size: 18px; padding: 8px; }
+.tv-wc .wcard.on::after { bottom: 4px; }
+.tv-pill { text-align: center; padding: 8px; border-radius: 10px; background: rgba(216, 180, 90, .1); border: 1px solid var(--line2); }
+.tv-pill b { font-family: var(--serif); font-size: 18px; color: var(--gold2); margin: 0 4px; }
+.tv-hero { text-align: center; }
+.tv-hero .emblem { width: 120px; height: 120px; }
+.tv-nm { font-size: 13px; margin-top: 2px; font-weight: 700; }
+.tv-badge { display: inline-block; margin-top: 16px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line2); color: var(--gold2); font-size: 14px; }
+.tv-pairs { display: grid; gap: 14px; width: 420px; }
+.tv-pair { padding: 16px; border-radius: 16px; background: rgba(23, 19, 13, .9); border: 1px solid var(--line); text-align: center; }
+.tv-pair .label { margin-bottom: 8px; color: var(--gold); }
+.tv-w { font-family: var(--serif); font-weight: 900; font-size: 24px; padding: 6px 14px; border-radius: 10px; background: #241d12; border: 1px solid var(--line2); }
+.tv-link { width: 50px; height: 2px; background: var(--gold-grad); position: relative; }
+.tv-link::before, .tv-link::after { content: ''; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.tv-link::before { left: -4px; } .tv-link::after { right: -4px; }
+.tv-stop { align-self: center; font-family: var(--disp); font-weight: 900; font-size: 40px; letter-spacing: .12em; color: #fff; padding: 2px 18px; border: 4px solid #fff; background: linear-gradient(135deg, #b8281d, #7a130c); box-shadow: 0 0 0 4px #7a130c, 0 0 40px rgba(255, 70, 50, .6); rotate: -4deg; }
+.tv-limits { justify-content: center; gap: 30px; text-align: center; }
+.tv-limits b { display: block; font-family: var(--disp); font-size: 40px; line-height: 1; }
+.tv-limits span { font-size: 12px; color: var(--muted); }
+.tv-ban { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.tv-ban span { padding: 4px 10px; border-radius: 8px; font-weight: 700; color: #ffb3aa; background: rgba(210, 73, 61, .12); border: 1px solid rgba(210, 73, 61, .5); text-decoration: line-through; }
+.tv-input { height: 44px; border-radius: 10px; background: #0e0c08; border: 1px solid var(--gold); display: flex; align-items: center; padding: 0 14px; font-size: 16px; }
+.tv-input i { width: 2px; height: 20px; background: var(--gold2); margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.tv-ans { grid-template-columns: repeat(3, 1fr) !important; gap: 6px !important; }
+.tv-ans .acard { height: 96px; }
+.tv-ans .acard .aw { font-size: 15px; }
+.tv-dot3.shown { background: var(--gold-grad) !important; }
+.tv-table { width: 440px; border-collapse: separate; border-spacing: 0 8px; font-size: 16px; }
+.tv-table th { font-family: var(--serif); color: var(--gold); font-size: 14px; padding: 0 10px; }
+.tv-table td { padding: 12px 14px; background: rgba(23, 19, 13, .95); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: center; font-family: var(--disp); font-weight: 700; font-size: 20px; color: var(--gold2); }
+.tv-table td:first-child { text-align: left; font-family: var(--sans); font-size: 15px; font-weight: 700; color: var(--ink); border-left: 1px solid var(--line); border-radius: 10px 0 0 10px; }
+.tv-table td:last-child { border-right: 1px solid var(--line); border-radius: 0 10px 10px 0; }
+.tv-table tr.neg td { color: var(--red2); }
+.tv-final { width: 480px; display: grid; gap: 6px; justify-items: center; }
+.tv-map { width: 460px; }
+.tv-pod { margin: 0; }
+.tv-pod .pod { animation: none; }
+@media (max-width: 899px) {
+  .tut-stage { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); align-items: stretch; padding: 12px 16px; gap: 12px; }
+  .tut-visual { overflow: hidden; }
+  .tut-text { align-self: stretch; }
+  .tut-title { font-size: 26px; margin: 4px 0 10px; }
+  .tut-lines { gap: 8px; }
+  .tut-lines li { font-size: 16px; padding: 10px 12px 10px 44px; }
+  .tut-lines li::before { left: 12px; top: 11px; width: 22px; height: 22px; font-size: 12px; }
+  .tv-hero .emblem { width: 80px; height: 80px; }
+  .tv-hero .title { font-size: 32px !important; }
+  .tv-pairs { gap: 8px; }
+  .tv-pair { padding: 10px; }
+  .tv-w { font-size: 18px; }
+  .tv-table td { padding: 8px 10px; font-size: 16px; }
+  .tv-table td:first-child { font-size: 13px; }
+  .tut-dots { gap: 4px; flex-wrap: nowrap; }
+  .tut-dots button { width: 8px; height: 8px; }
+  .tut-dots button.on { width: 18px; }
+  .tut-bar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .tut-bar .icon-btn { width: 42px; height: 42px; }
+  .tut-lines li.cur { transform: none; }
+}
 
 /* ───────── 기타 ───────── */
 .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(216, 180, 90, .2); border-top-color: var(--gold); animation: spin .8s linear infinite; margin: 0 auto; }

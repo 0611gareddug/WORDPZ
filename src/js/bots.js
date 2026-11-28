@@ -173,6 +173,7 @@ export class BotBrain {
     await this.saveSec(b.uid, sec);
     await this.s.update(this.r.p(''), {
       [`live/${g.tk}/${st}/l/${i}`]: pick.s,
+      [`live/${g.tk}/${st}/w/${i}`]: pick.w,
       ...(done ? { [`live/${g.tk}/${st}/done`]: i + 1 >= this.r.settings.hintMax ? 'max' : 'bot' } : {}),
     });
   }

@@ -260,7 +260,8 @@ export function collectHints(app, upto) {
       if (g.hinter === r.uid) {
         r.myHints(g.tk, s).forEach((x, i) => items.push({ w: x.w, s: x.s, st: s, i }));
       } else {
-        vals(r.liveStage(g.tk, s)?.l).forEach((sc, i) => items.push({ w: null, s: sc, st: s, i }));
+        const lv = r.liveStage(g.tk, s);
+        vals(lv?.l).forEach((sc, i) => items.push({ w: lv?.w?.[i] || null, s: sc, st: s, i }));
       }
     } else if (rv) {
       vals(rv.h).forEach((x, i) => items.push({ w: x.w, s: x.s, st: s, i }));
@@ -318,7 +319,7 @@ export function hintSide(app, me) {
       <h3 class="sec-title">힌트 공개</h3>
       ${rv.stop ? '<div class="notice"><b>95% 이상</b> 힌트가 나와 힌트 제시가 즉시 종료됐어요.</div>' : ''}
       ${rv.n ? `<div class="notice">95%를 넘는 힌트가 없어 AI가 <b>히든 워드와 가장 비슷한 단어</b>를 추가로 공개했어요: <b>${esc(rv.n.w)} ${fmtScore(rv.n.s)}%</b></div>` : ''}
-      ${rv.miss ? '<div class="notice">출제자의 연결이 끊겨 점수만 공개됐어요.</div>' : ''}
+      ${rv.miss ? '<div class="notice">출제자의 연결이 끊겨 AI 근접 단어는 공개되지 않았어요.</div>' : ''}
       ${!rv.cnt ? '<div class="notice">출제자가 힌트를 하나도 내지 않아 <b>1점 감점</b>돼요.</div>' : ''}
       <div class="muted center" style="font-size:13px">잠시 후 정답 제출이 시작돼요</div>
     </div>`;
@@ -328,7 +329,7 @@ export function hintSide(app, me) {
   }
   return `<div class="card col">
     <h3 class="sec-title">추리 노트</h3>
-    <div class="notice">출제자가 힌트를 입력하는 동안에는 <b>점수만</b> 보여요. 힌트 제시가 끝나면 단어가 모두 공개됩니다.</div>
+    <div class="notice">출제자가 힌트를 낼 때마다 <b>단어와 점수가 바로 공개</b>돼요. 힌트를 보며 미리 추리해 두세요.</div>
     <div class="muted" style="font-size:13px">· 95% 이상 힌트가 나오면 즉시 종료<br>· 최대 ${r.settings.hintMax}개 / ${r.settings.hintSec}초<br>· 95%가 없으면 AI가 가장 비슷한 단어 공개</div>
   </div>`;
 }

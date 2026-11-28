@@ -122,7 +122,7 @@ export class HostEngine {
         if (now < g.deadline) return;
         // 출제자 연결 끊김: 점수만 공개
         const live = r.d.live?.[g.tk]?.['s' + g.stage];
-        const h = vals(live?.l).map((s) => ({ w: null, s }));
+        const h = vals(live?.l).map((s, i) => ({ w: live?.w?.[i] || null, s }));
         await this.s.set(r.p(`reveal/${g.tk}/s${g.stage}`), { h: h.length ? h : null, n: null, stop: h.some((x) => x.s >= 95), cnt: h.length, miss: true });
         return;
       }

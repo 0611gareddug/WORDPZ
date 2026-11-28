@@ -218,6 +218,7 @@ export class Room {
       [`sec/${this.uid}/gid`]: this.meta.gid,
       [`sec/${this.uid}/h/${g.tk}/${st}/${i}`]: { w, s: sc },
       [`live/${g.tk}/${st}/l/${i}`]: sc,
+      [`live/${g.tk}/${st}/w/${i}`]: w,
       ...(done ? { [`live/${g.tk}/${st}/done`]: sc >= STOP_SCORE ? 'stop' : 'max' } : {}),
     });
     return { ok: true, w, s: sc, stop: sc >= STOP_SCORE };
