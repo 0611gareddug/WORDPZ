@@ -435,7 +435,7 @@ const actions = {
   settings() {
     const cur = document.documentElement.dataset.theme;
     const ap = audioPref();
-    const voice = safeLS('hw.voice') !== false;
+    const voice = safeLS('hw.voice') === true;
     const m = modal(`<h3 class="sec-title">설정</h3>
       <div class="label" style="margin-bottom:8px">디자인</div>
       <div class="theme-pick">
@@ -463,7 +463,7 @@ const actions = {
         e.preventDefault();
         const k = tg.dataset.tog;
         let on;
-        if (k === 'voice') { on = safeLS('hw.voice') === false; safeLS('hw.voice', on); }
+        if (k === 'voice') { on = safeLS('hw.voice') !== true; safeLS('hw.voice', on); }
         else { on = !audioPref()[k]; setAudio(k, on); }
         tg.classList.toggle('on', on); tg.querySelector('.switch').classList.toggle('on', on);
         sfx.click();

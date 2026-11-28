@@ -887,3 +887,7 @@ details summary { font-size: 15px; }
 .tut > .tut-wipe { position: absolute; inset: 0; }
 .tut { height: 100vh; height: 100dvh; bottom: auto; }
 html.tut-open, html.tut-open body { overflow: hidden; }
+/* 텍스트 중심: 설명 글 강조 */
+.tut-lines li { font-size: clamp(19px, 2.1vw, 23px); line-height: 1.6; }
+.tut-lines li.cur { font-size: clamp(20px, 2.3vw, 25px); }
+@media (max-width: 899px) { .tut-lines li, .tut-lines li.cur { font-size: 17px; } .tut-stage { grid-template-rows: minmax(0, .95fr) minmax(0, 1.15fr); } }
