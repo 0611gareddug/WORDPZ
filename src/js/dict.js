@@ -128,8 +128,8 @@ function zScore(z) {
   }
   return 98.6;
 }
-// 가장 가까운 몇 단어는 반드시 95% 근처 이상 (STOP 규칙이 의미 있도록)
-const RANK_FLOOR = [0, 97.6, 96.6, 95.6, 94.4, 93.4];
+// 가장 가까운 3개는 95% 이상(STOP), 10위까지는 90% 이상 (AI 근접 단어 공개용)
+const RANK_FLOOR = [0, 97.6, 96.6, 95.6, 94.4, 93.4, 92.6, 91.8, 91.1, 90.5, 90.0, 89.5, 89.0];
 
 /*! javascript-obfuscator:disable */
 function simAll(h) {
@@ -279,18 +279,19 @@ export function checkHint(hidden, hint, used) {
 export function nearest(hidden, used) {
   const p = prepare(hidden);
   if (!p) return null;
-  // 일상에서 쓰는 단어를 우선 공개 (상위 300개 안에서), 없으면 전체에서
-  for (const pass of [1, 0]) {
-    let n = 0;
-    for (const i of p.order) {
-      if (pass && ++n > 300) break;
-      const w = words[i];
-      if (used.has(w) || (pass && common[i] < 1) || w.length < 2) continue;
-      const s = scoreIdx(p, i);
-      if (s < 95) return { w, s };
-    }
+  // 시간 초과·힌트 소진 시 AI가 공개하는 단어: 반드시 90% 이상 95% 미만
+  // 1) 자주 쓰는 단어 → 2) 그 구간의 아무 단어 → 3) 구간에 없으면 95% 미만 중 최고점
+  let best = null, anyIn = null;
+  for (const i of p.order) {
+    const w = words[i];
+    if (used.has(w) || w.length < 2) continue;
+    const s = scoreIdx(p, i);
+    if (s >= 95) continue;
+    if (s < 90) { if (!best) best = { w, s }; break; }
+    if (common[i] >= 1) return { w, s };
+    if (!anyIn) anyIn = { w, s };
   }
-  return null;
+  return anyIn || best;
 }
 
 /** 봉투 생성: 난이도 티어에서 서로 너무 비슷하지 않은 명사 5개 */

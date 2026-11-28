@@ -109,7 +109,7 @@ const SCENES = [
     lines: [
       '힌트는 한 차수에 최대 열 개, 기본 1분 안에 내야 해요.',
       '히든 워드 자체나, 히든 워드가 들어간 단어는 힌트로 쓸 수 없어요.',
-      '95퍼센트가 나오지 않고 끝나면, AI가 히든 워드와 가장 비슷한 단어 하나를 추가로 공개해요.',
+      '시간이 끝나거나 힌트를 다 써도 95퍼센트가 안 나오면, AI가 90퍼센트 이상인 비슷한 단어 하나를 강제로 공개해요.',
     ],
     fx: [() => sfx.submit(), () => sfx.error(), () => sfx.reveal()],
     visual: () => phone('힌트 공개', `<div class="row tv-limits" ${at(0)}><div class="tv-pulse"><b class="gold-text">10</b><span>최대 힌트</span></div><div class="tv-pulse" style="--d:.3s"><b class="gold-text">1:00</b><span>제한 시간</span></div></div>
