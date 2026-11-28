@@ -5,10 +5,11 @@ import { Room, lastSession } from './room.js';
 import { HostEngine } from './host.js';
 import * as D from './dict.js';
 import { sfx, unlockAudio, audioPref, setAudio, setBgmMood } from './audio.js';
-import { ICON, emblem, patch, forget, toast, modal, confirmBox, initTimers, toggleFullscreen, isFull, countUp, confetti } from './ui.js';
+import { ICON, emblem, avatar, patch, forget, toast, modal, confirmBox, initTimers, toggleFullscreen, isFull, countUp, confetti } from './ui.js';
 import * as V from './views.js';
 import { openTutorial } from './tutorial.js';
 import { addBot } from './bots.js';
+import { openDrawPad } from './drawpad.js';
 import { protect } from './protect.js';
 import { AVATARS, COLORS, LIMITS, MAX_PLAYERS, STOP_SCORE } from './rules.js';
 
@@ -32,7 +33,7 @@ const app = {
 };
 if (typeof __DEV__ !== 'undefined' && __DEV__) { window.__hw = app; window.__hwD = D; }
 if (!COLORS.includes(app.profile.col)) app.profile.col = COLORS[0]; // 이전 테마 색상 정리
-if (!AVATARS.includes(app.profile.av)) app.profile.av = AVATARS[0]; // 개발 빌드 전용 디버그 참조
+if (!AVATARS.includes(app.profile.av) && !(app.profile.av === 'draw' && app.profile.draw)) app.profile.av = AVATARS[0];
 
 const root = document.getElementById('app');
 root.innerHTML = `
@@ -324,6 +325,13 @@ const actions = {
     await enterRoom((room) => room.join(code, app.profile));
   },
   av(el) { app.profile.av = el.dataset.v; saveProfile(); },
+  draw() {
+    openDrawPad(app.profile.draw, (d) => {
+      if (d) { app.profile.draw = d; app.profile.av = 'draw'; toast('프로필 그림을 저장했어요'); }
+      else if (app.profile.av === 'draw') app.profile.av = AVATARS[0];
+      saveProfile();
+    });
+  },
   col(el) { app.profile.col = el.dataset.v; saveProfile(); },
   tutorial() { openTutorial(); },
   history() {
@@ -481,7 +489,7 @@ function saveProfile() {
   patch($('[data-region="col-pick"]'), V.colorPick(app.profile));
   sfx.click();
 }
-const avatarOf = (p) => `<div class="av lg" style="--c:${esc(p.col)}"><span>${esc(p.av)}</span></div>`;
+const avatarOf = (p) => avatar(p, 'lg');
 async function copy(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast(text); }
 }

@@ -45,7 +45,8 @@ export function homeView(app) {
     <p class="foot">© 히든 워드 · 유사도는 한국어 의미 모델과 관계 사전을 바탕으로 계산돼요</p>
   </div>`;
 }
-export const avatarPick = (pf) => AVATARS.map((a) => `<button data-act="av" data-v="${a}" class="${pf.av === a ? 'on' : ''}">${avatar({ av: a, col: pf.col }, 'sm')}</button>`).join('');
+export const avatarPick = (pf) => `<button data-act="draw" class="dp-open ${pf.av === 'draw' ? 'on' : ''}" title="직접 그리기">${pf.draw ? avatar({ av: 'draw', draw: pf.draw, col: pf.col }, 'sm') : '<span class="dp-plus">🎨</span>'}</button>`
+  + AVATARS.map((a) => `<button data-act="av" data-v="${a}" class="${pf.av === a ? 'on' : ''}">${avatar({ av: a, col: pf.col }, 'sm')}</button>`).join('');
 export const colorPick = (pf) => COLORS.map((c) => `<button data-act="col" data-v="${c}" class="${pf.col === c ? 'on' : ''}" style="background:${c}" aria-label="색상"></button>`).join('');
 export function dictStatus(app) {
   if (app.dictErr) return `<div class="notice">사전을 불러오지 못했어요. <button class="btn sm ghost" data-act="retry-dict">다시 시도</button></div>`;

@@ -81,6 +81,7 @@ export class Room {
     }
     await this.s.update(this.p(`players/${this.uid}`), {
       name: profile.name, av: profile.av, col: profile.col, role,
+      draw: profile.av === 'draw' && profile.draw ? profile.draw : null,
       seat: mine?.seat || this.s.now(), online: true, seen: this.s.now(),
     });
     for (const n of NODES) {

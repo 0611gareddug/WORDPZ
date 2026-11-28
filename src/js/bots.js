@@ -17,9 +17,11 @@ export const BOT_LEVEL = { easy: '쉬움', normal: '보통', hard: '어려움' }
 
 // 난이도별 성향
 const PROFILE = {
-  easy: { hints: [4, 6], band: [[70, 90], [76, 92], [82, 94.5]], think: [3500, 7000], guessUseTop: 2, pick: 5, verify: 0, pieceP: 0.3 },
-  normal: { hints: [3, 5], band: [[55, 82], [62, 87], [70, 91]], think: [3000, 6500], guessUseTop: 99, pick: 3, verify: 0, pieceP: 0.5 },
-  hard: { hints: [2, 4], band: [[38, 70], [48, 78], [58, 85]], think: [2500, 6000], guessUseTop: 99, pick: 1, verify: 10, pieceP: 0.85 },
+  // hints: 차수당 힌트 개수 범위 · band: 차수별 목표 점수 구간 · decoy: 미끼 힌트 확률
+  // guess*: 추리 성향 (useTop: 참고할 힌트 수, pick: 상위 몇 개 중 고를지, tier: 봉투 단어 목록 활용, verify: 실제 채점 검증 수, slip: 실수 확률)
+  easy: { hints: [7, 10], band: [[55, 85], [62, 88], [70, 92]], decoy: 0.1, think: [3500, 7000], useTop: 2, pick: 8, tier: false, verify: 0, slip: 0.4, pieceP: 0.3 },
+  normal: { hints: [6, 9], band: [[38, 72], [45, 80], [55, 86]], decoy: 0.2, think: [3000, 6500], useTop: 4, pick: 5, tier: false, verify: 0, slip: 0.25, pieceP: 0.5 },
+  hard: { hints: [5, 8], band: [[25, 62], [35, 72], [45, 80]], decoy: 0.3, think: [2500, 6000], useTop: 99, pick: 3, tier: true, verify: 6, slip: 0.3, pieceP: 0.8 },
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -112,14 +114,15 @@ export class BotBrain {
     const key = `${this.r.meta.gid}:${b.uid}:hint:${g.tk}:${g.stage}`;
     if (g.phase === 'hint') {
       if (this.timers.has(key + ':0')) return;
+      // 제한 시간 동안 고르게 나눠 힌트를 냄 (스스로 일찍 끝내지 않음)
       const n = Math.round(rnd(P.hints[0], P.hints[1] + 0.49));
       const max = Math.min(n, this.r.settings.hintMax);
-      const span = Math.max(4000, g.deadline - now - 4000);
-      let t = rnd(1800, 3500);
-      const gap = Math.min(rnd(P.think[0], P.think[1]), (span - t) / Math.max(1, max));
+      const span = Math.max(6000, g.deadline - now - 3500);
+      let t = rnd(2000, 3800);
+      const gap = Math.max(1200, (span - t) / Math.max(1, max));
       for (let k = 0; k < max; k++) {
-        this.later(`${key}:${k}`, t, () => this.giveHint(b, P, g, k, max));
-        t += gap * rnd(0.7, 1.3);
+        this.later(`${key}:${k}`, Math.min(t, span), () => this.giveHint(b, P, g, k, max));
+        t += gap * rnd(0.75, 1.15);
       }
     }
     if (g.phase === 'hintReveal' && !this.r.d.reveal?.[g.tk]?.[st]) {
@@ -157,24 +160,33 @@ export class BotBrain {
     if (mine.length >= this.r.settings.hintMax) return;
     const used = this.used(g.tk, sec);
     const [lo, hi] = P.band[Math.min(2, g.stage - 1)];
-    // 목표 점수 구간: 첫 힌트는 조금 멀게, 갈수록 조금 가깝게
+    // 목표 점수: 차수 안에서도 갈수록 조금씩 가깝게
     const t = max > 1 ? k / (max - 1) : 0.5;
-    const a = lo + (hi - lo) * t * 0.5, z = hi - (hi - lo) * (1 - t) * 0.3;
+    const center = lo + (hi - lo) * (0.25 + 0.55 * t);
     const ok = (x) => x.s < STOP_SCORE && !used.has(x.w) && !D.checkHint(hidden, x.w, used);
-    // 자주 쓰는 단어 중에서 점수 구간에 맞는 단어 (없으면 범위를 넓힘)
-    // 쉬움·보통 AI는 아주 흔한 일상어만, 어려움 AI는 흔한 말까지
-    const level = b.lvl === 'hard' ? 1 : 2;
-    const common = D.bandCommon(hidden, 0, 600, level).filter(ok);
-    let cands = common.filter((x) => x.s >= a && x.s <= z);
-    if (cands.length < 3) cands = common.filter((x) => x.s >= lo - 8 && x.s <= hi + 4);
-    if (!cands.length) cands = D.bandCommon(hidden, 0, 900, 1).filter((x) => ok(x) && x.s >= lo - 15 && x.s <= hi + 4);
-    if (!cands.length) cands = common.slice(5, 40);
-    if (!cands.length) return;
-    // 흔한 단어일수록 뽑힐 확률을 높임
-    cands.sort((x, y) => x.i - y.i);
-    const pick = cands[Math.floor(Math.pow(Math.random(), 1.6) * cands.length)];
+    const level = 2; // 모든 AI는 아주 흔한 일상어만 사용
+    const pool = D.bandCommon(hidden, 0, 1500, level).filter(ok);
+    const prev = mine.map((x) => D.wordIndex(x.w)).filter((x) => x !== undefined);
+    // 이전 힌트와 너무 비슷한 단어는 피해서 다양하게
+    const fresh = (x) => prev.every((pi) => D.adjSim(pi, x.i) < 0.5);
+    let pick = null;
+    // 미끼 힌트: 이전 힌트와는 비슷하지만 히든 워드와는 먼 단어로 헷갈리게
+    if (k > 0 && prev.length && Math.random() < P.decoy) {
+      const base = prev[randInt(prev.length)];
+      const near = new Set(D.neighborIdx(base, 60));
+      const dec = pool.length ? D.bandCommon(hidden, 0, 6000, level).filter((x) => ok(x) && near.has(x.i) && x.s >= 12 && x.s <= 38) : [];
+      if (dec.length) pick = dec[randInt(dec.length)];
+    }
+    if (!pick) {
+      let cands = pool.filter((x) => Math.abs(x.s - center) <= 9 && fresh(x));
+      if (cands.length < 3) cands = pool.filter((x) => x.s >= lo - 6 && x.s <= hi + 4 && fresh(x));
+      if (cands.length < 2) cands = pool.filter((x) => x.s >= lo - 12 && x.s <= hi + 6);
+      if (!cands.length) cands = pool.slice(8, 60);
+      if (!cands.length) return;
+      pick = cands[randInt(cands.length)];
+    }
     const i = mine.length;
-    const done = pick.s >= STOP_SCORE || i + 1 >= this.r.settings.hintMax || i + 1 >= max;
+    const done = pick.s >= STOP_SCORE || i + 1 >= this.r.settings.hintMax;
     sec.h = sec.h || {};
     sec.h[g.tk] = sec.h[g.tk] || {};
     sec.h[g.tk][st] = [...mine, { w: pick.w, s: pick.s }];
@@ -182,7 +194,7 @@ export class BotBrain {
     await this.s.update(this.r.p(''), {
       [`live/${g.tk}/${st}/l/${i}`]: pick.s,
       [`live/${g.tk}/${st}/w/${i}`]: pick.w,
-      ...(done ? { [`live/${g.tk}/${st}/done`]: i + 1 >= this.r.settings.hintMax ? 'max' : 'bot' } : {}),
+      ...(done ? { [`live/${g.tk}/${st}/done`]: pick.s >= STOP_SCORE ? 'stop' : 'max' } : {}),
     });
   }
 
@@ -205,37 +217,34 @@ export class BotBrain {
       return [D.wordAt(pool[randInt(pool.length)])];
     }
     valid.sort((x, y) => y.s - x.s);
-    const use = valid.slice(0, P.guessUseTop);
-    // 후보: 난이도별 봉투 단어 풀 + 고득점 힌트의 이웃
-    const cand = new Set(D.tierPool(this.r.settings.diff));
-    for (const x of use.slice(0, 2)) for (const j of D.neighborIdx(x.i, x.s >= 85 ? 80 : 40)) cand.add(j);
+    const use = valid.slice(0, P.useTop);
+    // 후보: 고득점 힌트의 이웃 (어려움 AI만 봉투 단어 목록도 참고)
+    const cand = new Set(P.tier ? D.tierPool(this.r.settings.diff) : []);
+    for (const x of use.slice(0, 3)) for (const j of D.neighborIdx(x.i, x.s >= 85 ? 70 : 35)) cand.add(j);
     const scored = [];
     for (const c of cand) {
       const w = D.wordAt(c);
-      if (banned.has(w) || valid.some((x) => x.w.includes(w))) continue;
+      if (banned.has(w) || w.length < 1 || valid.some((x) => x.w.includes(w))) continue;
       let sc = 0;
       for (const x of use) {
         const sim = D.adjSim(x.i, c);
-        const wgt = (x.s - 45) / 50;           // 고득점 힌트는 가까워야, 저득점 힌트는 멀어야
+        const wgt = (x.s - 45) / 50; // 고득점 힌트는 가까워야, 저득점 힌트는 멀어야
         sc += wgt * sim * (x.near ? 1.4 : 1);
       }
-      scored.push([w, sc]);
+      scored.push([w, sc + Math.random() * 0.04]);
     }
     scored.sort((a, b) => b[1] - a[1]);
     let top = scored.slice(0, Math.max(P.pick, P.verify));
     if (P.verify) {
-      // 상위 후보를 실제 채점 방식으로 검증
       top = top.map(([w]) => {
         let err = 0;
         for (const x of valid) err += Math.abs(D.score(w, x.w) - x.s);
         return [w, -err / valid.length];
       }).sort((a, b) => b[1] - a[1]);
-      // 사람다운 실수: 가끔 2순위를 고름
-      if (Math.random() < 0.15 && top.length > 1) [top[0], top[1]] = [top[1], top[0]];
-      return top.map((x) => x[0]);
     }
-    const pickFrom = top.slice(0, P.pick);
-    const first = pickFrom[randInt(pickFrom.length)]?.[0];
+    // 사람다운 실수: 일정 확률로 상위 후보 중 다른 것을 고름
+    let first = top[0]?.[0];
+    if (Math.random() < P.slip || !P.verify) first = top[randInt(Math.min(P.pick, top.length))]?.[0];
     return [first, ...top.map((x) => x[0]).filter((w) => w !== first)];
   }
 
