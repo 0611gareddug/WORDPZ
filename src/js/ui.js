@@ -2,6 +2,7 @@
 import { esc, $ } from './util.js';
 
 export const ICON = {
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
   mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>',
   music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
@@ -20,18 +21,40 @@ export const ICON = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
 };
 
-/** 오리지널 엠블럼: 마름모 프레임 + 봉인된 열쇠 구멍 */
+/** 엠블럼: 말풍선 속 돋보기와 물음표 */
+// 도트 로고: 물음표 말풍선 (픽셀 테마)
+const PX_LOGO = [
+  '..oooooooooo..',
+  '.obbbbbbbbbbo.',
+  'obbbbwwwwbbbbo',
+  'obbbwwccwwbbbo',
+  'obbbccbbwwbbbo',
+  'obbbbbbwwcbbbo',
+  'obbbbbwwcbbbbo',
+  'obbbbbccbbbbbo',
+  'obbbbbwwbbbbbo',
+  '.obbbbccbbbbo.',
+  '..ooobboooooo.',
+  '....obo.......',
+  '....oo........',
+];
+const PX_COL = { o: '#1a1c2c', b: '#41a6f6', w: '#f4f4f4', c: '#94b0c2' };
+function pixelEmblem(cls) {
+  let r = '';
+  PX_LOGO.forEach((row, y) => [...row].forEach((ch, x) => { if (PX_COL[ch]) r += `<rect x="${x + 1}" y="${y + 1}" width="1" height="1" fill="${PX_COL[ch]}"/>`; }));
+  return `<svg class="${cls}" viewBox="0 0 16 15" shape-rendering="crispEdges" aria-hidden="true">${r}<rect x="13" y="1" width="1" height="1" fill="#ffcd75"/><rect x="14" y="0" width="1" height="1" fill="#ffcd75"/><rect x="0" y="5" width="1" height="1" fill="#a7f070"/><rect x="15" y="9" width="1" height="1" fill="#ef7d57"/></svg>`;
+}
+export const theme = () => document.documentElement.dataset.theme || 'pixel';
 export function emblem(cls = 'emblem') {
+  if (theme() === 'pixel') return pixelEmblem(cls);
   return `<svg class="${cls}" viewBox="0 0 120 120" aria-hidden="true">
-  <defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3a3"/><stop offset=".45" stop-color="#d8b45a"/><stop offset=".7" stop-color="#9c7a2c"/><stop offset="1" stop-color="#e9cd7e"/></linearGradient></defs>
-  <g fill="none" stroke="url(#eg)">
-    <path d="M60 4 116 60 60 116 4 60Z" stroke-width="2.5"/>
-    <path d="M60 14 106 60 60 106 14 60Z" stroke-width="1" opacity=".6"/>
-    <path d="M60 4v10M60 106v10M4 60h10M106 60h10" stroke-width="1.5"/>
-  </g>
-  <circle cx="60" cy="60" r="27" fill="#16110a" stroke="url(#eg)" stroke-width="2"/>
-  <path d="M60 44a8 8 0 0 1 4.6 14.5L68 76H52l3.4-17.5A8 8 0 0 1 60 44Z" fill="url(#eg)"/>
-  <circle cx="60" cy="60" r="33" fill="none" stroke="url(#eg)" stroke-width=".8" stroke-dasharray="2 4" opacity=".7"/>
+  <path d="M60 10c29 0 50 18 50 42S89 94 60 94c-5 0-10-.5-14-1.6L24 106l5-20C17 78 10 66 10 52 10 28 31 10 60 10Z" fill="#8b7cf6"/>
+  <path d="M60 10c29 0 50 18 50 42 0 6-1.3 11.6-3.7 16.6C99 51 82 38 60 38S21 51 13.7 68.6C11.3 63.6 10 58 10 52 10 28 31 10 60 10Z" fill="#a597ff"/>
+  <circle cx="55" cy="50" r="19" fill="#fff"/>
+  <circle cx="55" cy="50" r="19" fill="none" stroke="#2a2340" stroke-width="6"/>
+  <path d="M69 64l12 12" stroke="#2a2340" stroke-width="8" stroke-linecap="round"/>
+  <text x="55" y="58" text-anchor="middle" font-size="24" font-weight="900" fill="#f472b6" font-family="Jua, sans-serif">?</text>
+  <circle cx="92" cy="22" r="7" fill="#facc15"/><circle cx="18" cy="30" r="5" fill="#34d399"/><circle cx="100" cy="84" r="5" fill="#f472b6"/>
 </svg>`;
 }
 
@@ -114,3 +137,49 @@ export function toggleFullscreen() {
   }
 }
 export const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+// ───────── 숫자 카운트업 (새 힌트 점수) ─────────
+export function countUp(root = document) {
+  for (const el of root.querySelectorAll('.hint.new .s[data-v]:not([data-c])')) {
+    el.dataset.c = '1';
+    const v = +el.dataset.v, t0 = performance.now(), dur = 900;
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      el.firstChild.nodeValue = (v * e).toFixed(1);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+// ───────── 색종이 (핵심 순간 연출) ─────────
+export function confetti(n = 110) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas');
+  c.className = 'confetti';
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+  document.body.appendChild(c);
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  const cols = ['#8b7cf6', '#f472b6', '#34d399', '#fb923c', '#facc15', '#60a5fa'];
+  const P = Array.from({ length: n }, () => ({
+    x: innerWidth * (0.2 + Math.random() * 0.6), y: innerHeight * 0.35,
+    vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 15 - 5,
+    r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+    w: 6 + Math.random() * 7, h: 9 + Math.random() * 9, c: cols[(Math.random() * cols.length) | 0],
+  }));
+  const t0 = performance.now();
+  const step = (t) => {
+    const el = t - t0;
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of P) {
+      p.vy += 0.38; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.max(0, 1 - el / 2600);
+      g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
+    }
+    if (el < 2600) requestAnimationFrame(step); else c.remove();
+  };
+  requestAnimationFrame(step);
+}

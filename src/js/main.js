@@ -5,7 +5,7 @@ import { Room, lastSession } from './room.js';
 import { HostEngine } from './host.js';
 import * as D from './dict.js';
 import { sfx, unlockAudio, audioPref, setAudio, setBgmMood } from './audio.js';
-import { ICON, emblem, patch, forget, toast, modal, confirmBox, initTimers, toggleFullscreen, isFull } from './ui.js';
+import { ICON, emblem, patch, forget, toast, modal, confirmBox, initTimers, toggleFullscreen, isFull, countUp, confetti } from './ui.js';
 import * as V from './views.js';
 import { openTutorial } from './tutorial.js';
 import { addBot } from './bots.js';
@@ -13,26 +13,35 @@ import { protect } from './protect.js';
 import { AVATARS, COLORS, LIMITS, MAX_PLAYERS, STOP_SCORE } from './rules.js';
 
 /* global __DEV__ */
+// 디자인 테마 (기본: 픽셀)
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = t === 'pixel' ? '#1a1c2c' : '#fff7ec';
+}
+applyTheme(safeLS('hw.theme') || 'pixel');
 if (typeof __DEV__ === 'undefined' || !__DEV__) protect();
 
 const app = {
   store: null, room: null, host: null,
-  profile: safeLS('hw.profile') || { name: '', av: AVATARS[Math.floor(Math.random() * 4)], col: COLORS[0] },
+  profile: safeLS('hw.profile') || { name: '', av: AVATARS[Math.floor(Math.random() * 4)], col: COLORS[Math.floor(Math.random() * COLORS.length)] },
   dictReady: false, dictProg: 0, dictErr: false,
   usePiece: false, pendingCode: null,
   chatOpen: false, chatSeen: 0,
   fx: {},
 };
-if (typeof __DEV__ !== 'undefined' && __DEV__) { window.__hw = app; window.__hwD = D; } // 개발 빌드 전용 디버그 참조
+if (typeof __DEV__ !== 'undefined' && __DEV__) { window.__hw = app; window.__hwD = D; }
+if (!COLORS.includes(app.profile.col)) app.profile.col = COLORS[0]; // 이전 테마 색상 정리
+if (!AVATARS.includes(app.profile.av)) app.profile.av = AVATARS[0]; // 개발 빌드 전용 디버그 참조
 
 const root = document.getElementById('app');
 root.innerHTML = `
   <header class="topbar">
-    <div class="brand">${emblem('')}<span class="gold-text">히든 워드</span></div>
+    <div class="brand">${emblem('')}<span>히든 워드</span></div>
     <span class="sp"></span>
     <div data-region="top-room"></div>
-    <button class="icon-btn" data-act="bgm" aria-label="배경음악">${ICON.music}</button>
-    <button class="icon-btn" data-act="sfx" aria-label="효과음">${ICON.sound}</button>
+    <div data-region="top-chat"></div>
+    <button class="icon-btn" data-act="settings" aria-label="설정">${ICON.gear}</button>
     <button class="icon-btn" data-act="full" aria-label="전체 화면" style="${isMobile() ? '' : 'display:none'}">${ICON.full}</button>
   </header>
   <main class="main" id="main"></main>
@@ -98,6 +107,7 @@ function draw() {
   drawTop();
   drawChat();
   drawDynamic();
+  countUp(main);
 }
 
 function afterScreen(key) {
@@ -115,10 +125,7 @@ function drawTop() {
   const ap = audioPref();
   $('.topbar').classList.toggle('in-room', !!r?.code);
   patch($('[data-region="top-room"]'), r?.code ? (r.meta?.offline ? '<span class="chip ai">SOLO · AI 대전</span>' : `<button class="chip" data-act="copy-code" style="cursor:pointer">ROOM ${esc(r.code)}</button>`) : '');
-  $('[data-act="bgm"]').classList.toggle('off', !ap.bgm);
-  const s = $('[data-act="sfx"]');
-  s.classList.toggle('off', !ap.sfx);
-  s.innerHTML = ap.sfx ? ICON.sound : ICON.mute;
+  void ap;
   $('[data-act="full"]').innerHTML = isFull() ? ICON.unfull : ICON.full;
 }
 
@@ -135,16 +142,16 @@ function drawDynamic() {
 function drawChat() {
   const box = $('#chat');
   const r = app.room;
-  if (!r?.code) { patch(box, ''); return; }
+  if (!r?.code) { patch(box, ''); patch($('[data-region="top-chat"]'), ''); return; }
   const msgs = Object.entries(r.d.chat || {}).sort((a, b) => (a[1].t || 0) - (b[1].t || 0)).slice(-60);
   const lastT = msgs.length ? msgs[msgs.length - 1][1].t : 0;
   if (app.chatOpen) app.chatSeen = lastT;
   const unread = msgs.filter(([, m]) => m.t > app.chatSeen && m.u !== r.uid).length;
   const locked = r.chatLocked();
-  const fab = `<button class="chat-fab" data-act="chat" aria-label="채팅">${ICON.chat}${unread ? `<span class="badge">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`;
-  if (!app.chatOpen) { patch(box, fab); return; }
+  patch($('[data-region="top-chat"]'), `<button class="icon-btn chat-btn ${app.chatOpen ? 'on' : ''}" data-act="chat" aria-label="채팅">${ICON.chat}${unread && !app.chatOpen ? `<span class="badge">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`);
+  if (!app.chatOpen) { patch(box, ''); return; }
   const log = msgs.map(([, m]) => `<div class="msg ${m.u === r.uid ? 'me' : ''}"><b>${esc(m.n)}</b>${esc(m.x)}</div>`).join('') || '<div class="msg sys">아직 메시지가 없어요</div>';
-  const html = `${fab}<div class="chat-panel card"><div class="chat-h">방 채팅<span class="sp"></span><button class="icon-btn" data-act="chat" style="width:32px;height:32px">${ICON.close}</button></div>
+  const html = `<div class="chat-panel card"><div class="chat-h">방 채팅<span class="sp"></span><button class="icon-btn" data-act="chat" style="width:32px;height:32px">${ICON.close}</button></div>
     <div class="chat-log" data-region="chatlog">${log}</div>
     ${locked ? '<div class="chat-lock">힌트·정답 단계에서는 정보 누설 방지를 위해 채팅이 잠겨요</div>' : '<div class="chat-in"><input class="field" id="chatin" maxlength="120" placeholder="메시지 입력" autocomplete="off" enterkeyhint="send"><button class="btn sm" data-act="send" style="--h:42px">전송</button></div>'}</div>`;
   const panel = box.querySelector('.chat-panel');
@@ -155,7 +162,6 @@ function drawChat() {
     if ($('#chatin')) { $('#chatin').value = v; }
   } else {
     patch(box.querySelector('[data-region="chatlog"]'), log);
-    box.querySelector('.chat-fab').outerHTML = fab;
   }
   const lg = box.querySelector('.chat-log');
   if (lg) lg.scrollTop = lg.scrollHeight;
@@ -220,15 +226,17 @@ function onPhase(g) {
     case 'answer': sfx.submit(); vibrate(40); break;
     case 'answerReveal': {
       const last = g.last || {};
+      const myIdx = vals(last.order).indexOf(r.uid);
+      if (myIdx >= 0 && last.out?.[r.uid]?.ok) setTimeout(() => confetti(90), 900 + myIdx * 1100);
       vals(last.order).forEach((u, i) => setTimeout(() => {
         sfx.flip();
         setTimeout(() => (last.out?.[u]?.ok ? sfx.correct() : sfx.wrong()), 380);
       }, 400 + i * 1100));
       break;
     }
-    case 'turnEnd': sfx.reveal(); break;
+    case 'turnEnd': sfx.reveal(); setTimeout(() => confetti(70), 500); break;
     case 'roundEnd': sfx.fanfare(); break;
-    case 'final': setTimeout(() => sfx.fanfare(), 600); break;
+    case 'final': setTimeout(() => { sfx.fanfare(); confetti(160); }, 2400); break;
     default:
   }
 }
@@ -416,8 +424,54 @@ const actions = {
     const v = inp.value; inp.value = '';
     await app.room.sendChat(v);
   },
-  bgm() { setAudio('bgm', !audioPref().bgm); drawTop(); },
-  sfx() { setAudio('sfx', !audioPref().sfx); drawTop(); },
+  settings() {
+    const cur = document.documentElement.dataset.theme;
+    const ap = audioPref();
+    const voice = safeLS('hw.voice') !== false;
+    const m = modal(`<h3 class="sec-title">설정</h3>
+      <div class="label" style="margin-bottom:8px">디자인</div>
+      <div class="theme-pick">
+        <button data-theme-pick="pixel" class="${cur === 'pixel' ? 'on' : ''}"><div class="pv px">히든 워드</div><div class="nm">픽셀<small>고해상도 도트 레트로</small></div></button>
+        <button data-theme-pick="pastel" class="${cur === 'pastel' ? 'on' : ''}"><div class="pv ps">히든 워드</div><div class="nm">파스텔<small>밝고 둥근 캐주얼</small></div></button>
+      </div>
+      <div class="label" style="margin:18px 0 4px">소리</div>
+      <label class="set-toggle ${ap.bgm ? 'on' : ''}" data-tog="bgm">배경음악<span class="switch ${ap.bgm ? 'on' : ''}"></span></label>
+      <label class="set-toggle ${ap.sfx ? 'on' : ''}" data-tog="sfx">효과음<span class="switch ${ap.sfx ? 'on' : ''}"></span></label>
+      <label class="set-toggle ${voice ? 'on' : ''}" data-tog="voice">게임 설명 음성<span class="switch ${voice ? 'on' : ''}"></span></label>
+      <button class="btn block" data-close style="margin-top:16px">닫기</button>`);
+    m.el.addEventListener('click', (e) => {
+      const tp = e.target.closest('[data-theme-pick]');
+      if (tp) {
+        const t = tp.dataset.themePick;
+        safeLS('hw.theme', t); applyTheme(t);
+        m.el.querySelectorAll('[data-theme-pick]').forEach((b) => b.classList.toggle('on', b === tp));
+        // 로고 등 테마별 그림 다시 그리기
+        document.querySelector('.brand').innerHTML = `${emblem('')}<span>히든 워드</span>`;
+        forget(main); curKey = ''; render();
+        sfx.click();
+      }
+      const tg = e.target.closest('[data-tog]');
+      if (tg) {
+        e.preventDefault();
+        const k = tg.dataset.tog;
+        let on;
+        if (k === 'voice') { on = safeLS('hw.voice') === false; safeLS('hw.voice', on); }
+        else { on = !audioPref()[k]; setAudio(k, on); }
+        tg.classList.toggle('on', on); tg.querySelector('.switch').classList.toggle('on', on);
+        sfx.click();
+      }
+    });
+  },
+  sound() {
+    // 음악+효과음 → 효과음만 → 끄기 순서로 전환
+    const ap = audioPref();
+    if (ap.bgm) setAudio('bgm', false);
+    else if (ap.sfx) setAudio('sfx', false);
+    else { setAudio('sfx', true); setAudio('bgm', true); }
+    const n = audioPref();
+    toast(n.bgm ? '음악과 효과음을 켰어요' : n.sfx ? '효과음만 켰어요' : '소리를 껐어요');
+    drawTop();
+  },
   full() { toggleFullscreen(); setTimeout(drawTop, 300); },
 };
 function saveProfile() {

@@ -64,7 +64,7 @@ if (!DEV) {
 // 3) CSS
 await build({
   entryPoints: [path.join(SRC, 'css/style.css')],
-  bundle: true, minify: true, outfile: path.join(ASSETS, 'style.css'), logLevel: 'warning',
+  bundle: true, minify: true, outfile: path.join(ASSETS, 'style.css'), logLevel: 'warning', external: ['*.woff2'],
 });
 
 // 4) HTML
@@ -73,11 +73,14 @@ html = html.replace(/__BUILD__/g, BUILD).replace(/\n\s*/g, '\n');
 await fs.writeFile(path.join(OUT, 'index.html'), html);
 
 // 5) 데이터
-for (const f of ['words.txt', 'rel.bin', 'tiers.json', 'vec.bin', 'hub.bin']) {
+for (const f of ['words.txt', 'rel.bin', 'tiers.json', 'vec.bin', 'hub.bin', 'common.bin']) {
   await fs.copyFile(path.join(SRC, 'data', f), path.join(OUT, 'data', f));
 }
 const vec = await fs.readFile(path.join(SRC, 'data/vec.bin'));
 await fs.writeFile(path.join(OUT, 'data/vec.bin.gz'), gzipSync(vec, { level: 9 }));
+
+// 5-2) 글꼴
+await fs.cp(path.join(SRC, 'fonts'), path.join(OUT, 'fonts'), { recursive: true });
 
 // 6) 설정 · 기타
 await fs.writeFile(path.join(OUT, '.nojekyll'), '');

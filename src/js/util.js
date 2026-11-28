@@ -45,7 +45,7 @@ export async function sha256(text) {
 }
 export const wordHash = (code, uid, round, word) => sha256(`hw|${code}|${uid}|${round}|${norm(word)}`);
 
-export const fmtScore = (s) => (Math.round(s * 10) / 10).toFixed(1).padStart(4, '0');
+export const fmtScore = (s) => (Math.round(s * 10) / 10).toFixed(1);
 
 export function safeLS(key, val) {
   try {

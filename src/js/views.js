@@ -12,8 +12,8 @@ export function homeView(app) {
   return `
   <section class="hero">
     ${emblem()}
-    <h1 class="title gold-text">히든 워드</h1>
-    <p class="subtitle">HIDDEN · WORD</p>
+    <h1 class="title"><span class="t1">히든</span> <span class="t2">워드</span></h1>
+    <p class="subtitle">HIDDEN WORD</p>
     <p class="tagline">AI가 매긴 유사도 점수만으로 상대의 비밀 단어를 추리하고,<br>내 단어는 끝까지 숨겨라.</p>
   </section>
   <div class="home-grid">
@@ -38,7 +38,7 @@ export function homeView(app) {
       </div>
     </div>
     <div class="row">
-      <button class="btn ghost grow" data-act="tutorial">${ICON.play} 튜토리얼 영상</button>
+      <button class="btn ghost grow" data-act="tutorial">${ICON.play} 게임 설명</button>
       <button class="btn ghost grow" data-act="history">${ICON.list} 지난 게임 기록</button>
     </div>
     <div data-region="dict">${dictStatus(app)}</div>
@@ -103,7 +103,7 @@ export function lobbyView(app) {
            <div class="muted center" style="font-size:13px">${players.length < MIN_PLAYERS ? `최소 ${MIN_PLAYERS}명이 필요해요 · AI를 추가해 인원을 채울 수 있어요` : app.dictReady ? '모두 모이면 시작해 주세요' : '사전을 불러오는 중이에요'}</div>`
     : `<div class="waiting">방장이 게임을 시작하기를 기다리는 중 <span class="dots"><i></i><i></i><i></i></span></div>`}
         <div class="row">
-          <button class="btn ghost grow" data-act="tutorial">${ICON.play} 규칙 영상</button>
+          <button class="btn ghost grow" data-act="tutorial">${ICON.play} 게임 설명</button>
           <button class="btn dark grow" data-act="leave">${ICON.out} 나가기</button>
         </div>
       </div>
@@ -129,7 +129,7 @@ function playerRow(app, p) {
       <div class="tag muted">${isHost ? '👑 방장' : p.bot ? '생각하는 AI 플레이어' : p.role === 'spec' ? '관전자' : '플레이어'}${on ? '' : ' · 연결 끊김'}</div></div>
     ${r.isHost && !me ? `<button class="btn sm dark" data-act="kick" data-u="${p.uid}">${p.bot ? '빼기' : '강퇴'}</button>` : ''}
     ${me && r.meta.status === 'lobby' && p.role === 'spec' && r.playerList().length < MAX_PLAYERS ? '<button class="btn sm ghost" data-act="be-player">참가하기</button>' : ''}
-    ${me && r.meta.status === 'lobby' && p.role === 'player' ? '<button class="btn sm dark" data-act="be-spec">관전</button>' : ''}
+    ${me && r.meta.status === 'lobby' && p.role === 'player' && !r.meta.offline ? '<button class="btn sm dark" data-act="be-spec">관전</button>' : ''}
   </div>`;
 }
 export function inviteLink(code) {
@@ -214,7 +214,7 @@ export function chooseView(app) {
   else {
     body = `<p class="muted center" style="margin:0 0 14px">${g.round === 1 ? '이번 라운드에 사용할 <b class="gold">히든 워드 1개</b>를 고르세요.' : '2라운드 히든 워드를 고르세요. <b class="gold">1라운드에 쓴 단어는 쓸 수 없어요.</b>'}<br>시간 안에 고르지 않으면 무작위로 정해져요.</p>
     <div class="wcards">${env.map((w, i) => `<button class="wcard ${hid === w ? 'on' : ''} ${used1 === w ? 'used' : ''}" data-act="choose" data-w="${esc(w)}" style="animation-delay:${i * 0.1}s"><small>0${i + 1}</small>${esc(w)}</button>`).join('')}</div>
-    ${hid ? `<p class="center gold" style="margin:14px 0 0">히든 워드: <b class="serif" style="font-size:18px">${esc(hid)}</b> · 마감 전까지 바꿀 수 있어요</p>` : ''}`;
+    ${hid ? `<p class="center" style="margin:16px 0 0;font-weight:700">히든 워드 <span class="chip" style="font-size:16px">${esc(hid)}</span> · 마감 전까지 바꿀 수 있어요</p>` : ''}`;
   }
   return `${hud(app, '히든 워드 지정', timerHtml(g.deadline, T.choose))}${strip(app)}
   <div data-region="choose"><div class="card deco"><h3 class="sec-title">내 봉투</h3>${body}</div></div>
@@ -270,13 +270,18 @@ export function collectHints(app, upto) {
   }
   return items;
 }
-function hintRow(x) {
-  const cls = x.s >= STOP_SCORE ? 'stop' : x.s >= 80 ? 'hot' : '';
-  return `<div class="hint ${cls} ${x.near ? 'near' : ''}" style="--s:${x.s}">
-    <i class="bar"></i><span class="i">${x.near ? '' : x.i + 1}</span>
+/** 이미 화면에 나온 힌트 (새 힌트만 등장 연출) */
+export const seenHints = new Set();
+export const scoreTier = (s) => (s >= STOP_SCORE ? 'stop' : s >= 90 ? 'vhot' : s >= 70 ? 'hot' : s >= 40 ? 't-mid' : '');
+function hintRow(x, key) {
+  const k = key ? `${key}:${x.st}:${x.near ? 'n' : x.i}:${x.w || ''}` : '';
+  const fresh = k && !seenHints.has(k);
+  if (k) seenHints.add(k);
+  return `<div class="hint ${scoreTier(x.s)} ${x.near ? 'near' : ''} ${fresh ? 'new' : ''}" style="--s:${x.s}">
+    <i class="bar"></i><span class="i">${x.near ? 'AI' : x.i + 1}</span>
     ${x.w ? `<span class="w">${esc(x.w)}</span>` : '<span class="w secret">? ? ?</span>'}
     ${x.near ? '<span class="tagx">AI 근접 단어</span>' : ''}
-    <span class="s">${fmtScore(x.s)}%</span></div>`;
+    <span class="s" data-v="${x.s}">${fmtScore(x.s)}<small>%</small></span></div>`;
 }
 export function boardView(app) {
   const g = app.room.game;
@@ -286,12 +291,12 @@ export function boardView(app) {
   for (let s = 1; s <= g.stage; s++) {
     const li = items.filter((x) => x.st === s && x.s < STOP_SCORE);
     if (g.stage > 1) low += `<div class="stage-sep">${s}차</div>`;
-    low += li.length ? li.map(hintRow).join('') : `<div class="empty-z">${s === g.stage && g.phase === 'hint' ? '힌트를 기다리는 중…' : '제시된 힌트 없음'}</div>`;
+    low += li.length ? li.map((x) => hintRow(x, g.tk)).join('') : `<div class="empty-z">${s === g.stage && g.phase === 'hint' ? '힌트를 기다리는 중…' : '제시된 힌트 없음'}</div>`;
   }
   return `<div class="card board">
-    <div class="zone top"><div class="zone-h"><span class="zone-range">99.9% ~ 95.0%</span><span class="muted" style="font-size:12px">이 구역에 들어오면 힌트 제시 즉시 종료</span></div>
-      <div class="hints">${top.length ? top.map(hintRow).join('') : '<div class="empty-z">—</div>'}</div></div>
-    <div class="zone low"><div class="zone-h"><span class="zone-range">94.9% ~ 00.0%</span></div><div class="hints">${low}</div></div>
+    <div class="zone top"><div class="zone-h"><span class="zone-range">95% 이상</span><span class="zone-note">이 구역에 들어오면 즉시 STOP</span></div>
+      <div class="hints">${top.length ? top.map((x) => hintRow(x, g.tk)).join('') : '<div class="empty-z">—</div>'}</div></div>
+    <div class="zone low"><div class="zone-h"><span class="zone-range">95% 미만</span></div><div class="hints">${low}</div></div>
   </div>`;
 }
 
@@ -391,8 +396,8 @@ export function answerRevealView(app) {
   }).join('')}</div>
     <div class="center" style="margin-top:16px;animation:tIn .6s ${endDelay}s both">
       ${correct.length
-    ? `<div class="big serif" style="font-size:22px;font-weight:900"><span class="gold-text">정답자 ${correct.length}명!</span></div><div class="muted">정답자 모두 +${m}점</div>`
-    : `<div class="serif" style="font-size:22px;font-weight:900">아무도 맞히지 못했어요</div><div class="muted">출제자 ${esc(r.name(g.hinter))} +${last.stage * m}점${last.stage < 3 ? ` · ${last.stage + 1}차 힌트로 이어집니다` : ''}</div>`}
+    ? `<div class="round" style="font-size:30px;color:var(--mint-d)">정답자 ${correct.length}명! 🎉</div><div class="muted" style="font-weight:700">정답자 모두 +${m}점</div>`
+    : `<div class="round" style="font-size:30px">아무도 못 맞혔어요</div><div class="muted" style="font-weight:700">출제자 ${esc(r.name(g.hinter))} +${last.stage * m}점${last.stage < 3 ? ` · ${last.stage + 1}차 힌트로 이어져요` : ''}</div>`}
       ${!last.hc ? '<div class="muted" style="font-size:12px">힌트 미제출로 출제자 -1점</div>' : ''}
     </div>
   </div>`;
@@ -456,13 +461,13 @@ export function finalView(app) {
   return `
   <div class="card deco banner" style="padding:26px 14px">
     <div class="label">FINAL RESULT</div>
-    <div class="big gold-text">최종 승점 공개</div><div class="line"></div>
+    <div class="big">최종 결과</div><div class="line"></div>
     <div class="podium">${podOrder.map((x) => {
     const idx = rk.indexOf(x);
     return `<div class="pod ${x.rank === 1 ? 'first' : ''}" style="animation-delay:${0.6 + (n - idx) * 0.7}s">
         ${x.rank === 1 ? '<div class="crown">♛</div>' : ''}<div class="rk">${x.rank}위</div>
         <div style="display:grid;place-items:center">${avatar(r.players[x.u] || { name: g.names?.[x.u] }, x.rank === 1 ? 'xl' : 'lg')}</div>
-        <div class="nm">${esc(r.name(x.u))}</div><div class="ps gold-text">${String(x.s).padStart(2, '0')}</div></div>`;
+        <div class="nm">${esc(r.name(x.u))}</div><div class="ps">${x.s}</div><div class="stand">${x.rank}</div></div>`;
   }).join('')}</div>
     ${rk.length > 3 ? `<div class="rank-list" style="max-width:480px;margin:10px auto 0;text-align:left">${rk.slice(3).map((x, i) => `<div class="rank" style="animation:lotIn .5s ${0.3 + i * 0.2}s both"><span class="no">${x.rank}</span>${avatar(r.players[x.u] || {}, 'sm')}<b class="grow">${esc(r.name(x.u))}</b><span class="sc gold-text">${x.s}</span></div>`).join('')}</div>` : ''}
     <div class="muted" style="font-size:12px;margin-top:14px">동점이면 남은 피스가 많은 사람이 앞서요</div>

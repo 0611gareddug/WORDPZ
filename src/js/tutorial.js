@@ -7,16 +7,17 @@ import { wordMap } from './wordmap.js';
 import { sfx } from './audio.js';
 
 const P = [
-  { name: '민준', av: '♠', col: '#d8b45a' },
-  { name: '서연', av: '♥', col: '#c8453b' },
-  { name: '지호', av: '♦', col: '#6a8fd1' },
-  { name: 'AI 루카', av: '♞', col: '#4f9d8a' },
+  { name: '민준', av: '🐱', col: '#8b7cf6' },
+  { name: '서연', av: '🐰', col: '#f472b6' },
+  { name: '지호', av: '🐸', col: '#34d399' },
+  { name: 'AI 루카', av: '🤖', col: '#60a5fa' },
 ];
 const at = (n) => `data-at="${n}"`;
-const hint = (w, s, n, extra = '') => `<div class="hint ${s >= 95 ? 'stop' : s >= 80 ? 'hot' : ''} ${extra}" style="--s:${s}"><i class="bar"></i><span class="i">${n}</span><span class="w">${w}</span>${extra.includes('near') ? '<span class="tagx">AI 근접 단어</span>' : ''}<span class="s">${s.toFixed(1)}%</span></div>`;
+const tier = (s) => (s >= 95 ? 'stop' : s >= 90 ? 'vhot' : s >= 70 ? 'hot' : s >= 40 ? 't-mid' : '');
+const hint = (w, s, n, extra = '') => `<div class="hint ${tier(s)} ${extra}" style="--s:${s}"><i class="bar"></i><span class="i">${n || 'AI'}</span><span class="w">${w}</span>${extra.includes('near') ? '<span class="tagx">AI 근접 단어</span>' : ''}<span class="s">${s.toFixed(1)}<small>%</small></span></div>`;
 const phone = (title, body, sub = '') => `<div class="tphone"><div class="tphone-in"><div class="tp-bar"><span>${title}</span>${sub}</div><div class="tp-body">${body}</div></div></div>`;
-const zoneTop = (inner) => `<div class="zone top"><div class="zone-h"><span class="zone-range">99.9 ~ 95.0%</span></div><div class="hints">${inner || '<div class="empty-z">—</div>'}</div></div>`;
-const zoneLow = (inner) => `<div class="zone low"><div class="zone-h"><span class="zone-range">94.9 ~ 00.0%</span></div><div class="hints">${inner}</div></div>`;
+const zoneTop = (inner) => `<div class="zone top"><div class="zone-h"><span class="zone-range">95% 이상</span></div><div class="hints">${inner || '<div class="empty-z">—</div>'}</div></div>`;
+const zoneLow = (inner) => `<div class="zone low"><div class="zone-h"><span class="zone-range">95% 미만</span></div><div class="hints">${inner}</div></div>`;
 
 const SCENES = [
   {
@@ -26,7 +27,7 @@ const SCENES = [
       '3명에서 6명이 함께하고, 혼자서 AI와도 할 수 있어요.',
       '두 라운드가 끝났을 때 점수가 가장 높은 사람이 우승해요.',
     ],
-    visual: () => `<div class="tv-hero">${emblem()}<div class="title gold-text" style="font-size:44px">히든 워드</div>
+    visual: () => `<div class="tv-hero">${emblem()}<div class="title" style="font-size:52px"><span class="t1">히든</span> <span class="t2">워드</span></div>
       <div class="row" style="justify-content:center;gap:14px;margin-top:14px" ${at(1)}>${P.map((p) => `<div class="center">${avatar(p, 'lg')}<div class="tv-nm">${p.name}</div></div>`).join('')}</div>
       <div class="tv-badge" ${at(2)}>ROUND 1 → ROUND 2 · 최고 점수 우승</div></div>`,
   },

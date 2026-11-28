@@ -6,20 +6,20 @@ import { vals, wordHash, norm, randInt, shuffle, uidGen } from './util.js';
 import { STOP_SCORE } from './rules.js';
 
 export const BOT_CHARS = [
-  { name: 'AI 루카', av: '♞', col: '#6a8fd1' },
-  { name: 'AI 미로', av: '☾', col: '#b765c4' },
-  { name: 'AI 세라', av: '✦', col: '#4f9d8a' },
-  { name: 'AI 도윤', av: '♜', col: '#e08a3c' },
-  { name: 'AI 하람', av: '☀', col: '#9bb04f' },
-  { name: 'AI 노아', av: '❖', col: '#c8453b' },
+  { name: 'AI 루카', av: '🤖', col: '#60a5fa' },
+  { name: 'AI 미로', av: '👾', col: '#a855f7' },
+  { name: 'AI 세라', av: '🦉', col: '#34d399' },
+  { name: 'AI 도윤', av: '🐙', col: '#fb923c' },
+  { name: 'AI 하람', av: '🦄', col: '#f5b70a' },
+  { name: 'AI 노아', av: '🐳', col: '#f0526a' },
 ];
 export const BOT_LEVEL = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
 // 난이도별 성향
 const PROFILE = {
-  easy: { hints: [4, 6], band: [[3, 25], [2, 15], [1, 10]], think: [3500, 7000], guessUseTop: 2, pick: 5, verify: 0, pieceP: 0.3 },
-  normal: { hints: [3, 5], band: [[8, 60], [5, 35], [3, 20]], think: [3000, 6500], guessUseTop: 99, pick: 3, verify: 0, pieceP: 0.5 },
-  hard: { hints: [2, 4], band: [[15, 110], [10, 60], [5, 35]], think: [2500, 6000], guessUseTop: 99, pick: 1, verify: 10, pieceP: 0.85 },
+  easy: { hints: [4, 6], band: [[70, 90], [76, 92], [82, 94.5]], think: [3500, 7000], guessUseTop: 2, pick: 5, verify: 0, pieceP: 0.3 },
+  normal: { hints: [3, 5], band: [[55, 82], [62, 87], [70, 91]], think: [3000, 6500], guessUseTop: 99, pick: 3, verify: 0, pieceP: 0.5 },
+  hard: { hints: [2, 4], band: [[38, 70], [48, 78], [58, 85]], think: [2500, 6000], guessUseTop: 99, pick: 1, verify: 10, pieceP: 0.85 },
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -157,14 +157,22 @@ export class BotBrain {
     if (mine.length >= this.r.settings.hintMax) return;
     const used = this.used(g.tk, sec);
     const [lo, hi] = P.band[Math.min(2, g.stage - 1)];
-    // 첫 힌트는 조금 멀게, 갈수록 조금 가깝게
+    // 목표 점수 구간: 첫 힌트는 조금 멀게, 갈수록 조금 가깝게
     const t = max > 1 ? k / (max - 1) : 0.5;
-    const a = Math.floor(lo + (hi - lo) * (1 - t) * 0.6), z = Math.ceil(hi - (hi - lo) * t * 0.4);
-    let cands = D.bandCommon(hidden, a, Math.max(a + 6, z))
-      .filter((x) => x.s < STOP_SCORE && !used.has(x.w) && !D.checkHint(hidden, x.w, used));
-    if (!cands.length) cands = D.bandCommon(hidden, 0, 200).filter((x) => x.s < STOP_SCORE && !used.has(x.w) && !D.checkHint(hidden, x.w, used));
+    const a = lo + (hi - lo) * t * 0.5, z = hi - (hi - lo) * (1 - t) * 0.3;
+    const ok = (x) => x.s < STOP_SCORE && !used.has(x.w) && !D.checkHint(hidden, x.w, used);
+    // 자주 쓰는 단어 중에서 점수 구간에 맞는 단어 (없으면 범위를 넓힘)
+    // 쉬움·보통 AI는 아주 흔한 일상어만, 어려움 AI는 흔한 말까지
+    const level = b.lvl === 'hard' ? 1 : 2;
+    const common = D.bandCommon(hidden, 0, 600, level).filter(ok);
+    let cands = common.filter((x) => x.s >= a && x.s <= z);
+    if (cands.length < 3) cands = common.filter((x) => x.s >= lo - 8 && x.s <= hi + 4);
+    if (!cands.length) cands = D.bandCommon(hidden, 0, 900, 1).filter((x) => ok(x) && x.s >= lo - 15 && x.s <= hi + 4);
+    if (!cands.length) cands = common.slice(5, 40);
     if (!cands.length) return;
-    const pick = cands[randInt(cands.length)];
+    // 흔한 단어일수록 뽑힐 확률을 높임
+    cands.sort((x, y) => x.i - y.i);
+    const pick = cands[Math.floor(Math.pow(Math.random(), 1.6) * cands.length)];
     const i = mine.length;
     const done = pick.s >= STOP_SCORE || i + 1 >= this.r.settings.hintMax || i + 1 >= max;
     sec.h = sec.h || {};

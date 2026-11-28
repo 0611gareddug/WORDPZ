@@ -33,8 +33,8 @@ export const T = {
 
 export const DIFF_LABEL = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
-export const AVATARS = ['♠', '♥', '♦', '♣', '★', '☾', '♛', '♜', '✦', '❖', '☀', '♞'];
-export const COLORS = ['#d8b45a', '#c8453b', '#4f9d8a', '#6a7fd1', '#b765c4', '#e08a3c', '#9bb04f', '#e5e0d0'];
+export const AVATARS = ['🐱', '🐶', '🦊', '🐻', '🐼', '🐰', '🐸', '🐵', '🦁', '🐯', '🐨', '🐷'];
+export const COLORS = ['#8b7cf6', '#f472b6', '#34d399', '#60a5fa', '#fb923c', '#f5b70a', '#a855f7', '#f0526a'];
 
 export const PHASE_LABEL = {
   envelope: '봉투 선택', choose: '히든 워드 지정', lottery: '출제 순서', turnIntro: '출제 준비',

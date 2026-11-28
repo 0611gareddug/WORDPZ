@@ -4,7 +4,7 @@
 import { norm, randInt } from './util.js';
 
 const DIM = 256;
-const DATA_VER = 'v2';
+const DATA_VER = 'v3';
 const BASE = 'data/';
 
 let words = null;     // string[]
@@ -12,6 +12,7 @@ let index = null;     // Map<string, number>
 let vec = null;       // Int8Array N*DIM
 let inv = null;       // Float32Array 1/norm
 let rel = null;       // Set<number>
+let common = null;    // Uint8Array: 2=아주 흔한 일상어, 1=흔한 말, 0=드문 말
 let hub = null;       // Float32Array: 각 단어의 이웃 밀집도 (쏠림 보정용)
 const HUB_LAMBDA = 0.5;
 let tiers = null;     // {easy:number[], normal:number[], hard:number[]}
@@ -67,9 +68,10 @@ export function loadDict(onProgress = () => {}) {
     } else {
       vecBuf = fetchCached('vec.bin', (g, t) => { parts.v = t ? g / t : 0.5; report(); });
     }
-    const [wb, vb, rb, tb, hb] = await Promise.all([
-      wordsBuf, vecBuf, fetchCached('rel.bin'), fetchCached('tiers.json'), fetchCached('hub.bin'),
+    const [wb, vb, rb, tb, hb, cb] = await Promise.all([
+      wordsBuf, vecBuf, fetchCached('rel.bin'), fetchCached('tiers.json'), fetchCached('hub.bin'), fetchCached('common.bin'),
     ]);
+    common = new Uint8Array(cb);
     words = new TextDecoder().decode(wb).split('\n');
     index = new Map(words.map((w, i) => [w, i]));
     vec = new Int8Array(vb);
@@ -100,21 +102,21 @@ export const hasWord = (w) => !!index && index.has(norm(w));
 export const wordCount = () => (words ? words.length : 0);
 
 // 순위 → 점수 곡선 (ln(rank) 구간 선형 보간)
-const KNOTS = [
-  [1, 99.9], [5, 97.0], [10, 94.6], [30, 90.0], [100, 85.0], [400, 78.0],
-  [2000, 66.0], [8000, 52.0], [19000, 40.0], [30000, 25.0], [38434, 5.0],
-].map(([r, s]) => [Math.log(r), s]);
-
-function rankScore(r) {
-  const x = Math.log(Math.max(1, r));
-  for (let k = 1; k < KNOTS.length; k++) {
-    if (x <= KNOTS[k][0]) {
-      const [x0, y0] = KNOTS[k - 1]; const [x1, y1] = KNOTS[k];
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+// 점수 곡선: 표준점수(z) → 퍼센트. z는 "이 히든 워드 기준으로 평균보다 얼마나 더 가까운가"
+//  z≤0 무관(2~8%) · z≈3 약한 관련(~38%) · z≈5 관련(~72%) · z≈7 매우 가까움(~89%)
+const ZK = [[-6, 0.2], [-4, 0.8], [-2, 2.6], [0, 8], [2, 22], [3, 38], [4, 57], [5, 72], [6, 82], [7, 89], [8, 93], [10, 96.6], [13, 98.6]];
+function zScore(z) {
+  if (z <= ZK[0][0]) return ZK[0][1];
+  for (let k = 1; k < ZK.length; k++) {
+    if (z <= ZK[k][0]) {
+      const [x0, y0] = ZK[k - 1]; const [x1, y1] = ZK[k];
+      return y0 + ((y1 - y0) * (z - x0)) / (x1 - x0);
     }
   }
-  return 1.0;
+  return 98.6;
 }
+// 가장 가까운 몇 단어는 반드시 95% 근처 이상 (STOP 규칙이 의미 있도록)
+const RANK_FLOOR = [0, 97.6, 96.6, 95.6, 94.4, 93.4];
 
 /*! javascript-obfuscator:disable */
 function simAll(h) {
@@ -157,8 +159,11 @@ export function prepare(hidden) {
   for (let i = 0; i < N; i++) adj[i] = sims[i] - HUB_LAMBDA * hub[i];
   order.sort((a, b) => adj[b] - adj[a]);
   const rank = new Int32Array(N).fill(0);
-  for (let k = 0; k < order.length; k++) rank[order[k]] = k + 1;
-  const p = { h, hi, sims, order, rank };
+  let sum = 0, sq = 0;
+  for (let k = 0; k < order.length; k++) { rank[order[k]] = k + 1; const v = adj[order[k]]; sum += v; sq += v * v; }
+  const mu = sum / order.length;
+  const sd = Math.sqrt(Math.max(1e-9, sq / order.length - mu * mu));
+  const p = { h, hi, sims, adj, order, rank, mu, sd };
   if (prepCache.size > 6) prepCache.clear();
   prepCache.set(h, p);
   return p;
@@ -169,11 +174,12 @@ const relKey = (a, b) => (a < b ? a * 65536 + b : b * 65536 + a);
 function scoreIdx(p, i) {
   const r = p.rank[i];
   if (!r) return 0;
-  let s = rankScore(r);
+  let s = zScore((p.adj[i] - p.mu) / p.sd);
+  if (r < RANK_FLOOR.length) s = Math.max(s, RANK_FLOOR[r]);
   if (rel.has(relKey(p.hi, i))) {
-    const c = Math.max(0, p.sims[i]);
-    const floor = Math.min(94.0, 84 + 10 * c);
-    if (s < floor) s = floor + (s / 100) * 0.9; // 관계적 구조 보정
+    // 관계적 구조 보정: 부분↔전체·상하위 관계면 최소 70~85%
+    const floor = Math.min(85, 62 + 40 * Math.max(0, p.sims[i] - 0.3));
+    if (s < floor) s = floor + (s / 100) * 1.5;
   }
   return Math.round(Math.min(99.9, Math.max(0, s)) * 10) / 10;
 }
@@ -206,11 +212,16 @@ export function checkHint(hidden, hint, used) {
 export function nearest(hidden, used) {
   const p = prepare(hidden);
   if (!p) return null;
-  for (const i of p.order) {
-    const w = words[i];
-    if (used.has(w)) continue;
-    const s = scoreIdx(p, i);
-    if (s < 95) return { w, s };
+  // 일상에서 쓰는 단어를 우선 공개 (상위 300개 안에서), 없으면 전체에서
+  for (const pass of [1, 0]) {
+    let n = 0;
+    for (const i of p.order) {
+      if (pass && ++n > 300) break;
+      const w = words[i];
+      if (used.has(w) || (pass && common[i] < 1) || w.length < 2) continue;
+      const s = scoreIdx(p, i);
+      if (s < 95) return { w, s };
+    }
   }
   return null;
 }
@@ -277,13 +288,13 @@ export function bandWords(hidden, lo, hi) {
 }
 const BOT_BAN = /섹스|강간|성폭|매춘|포르노|음란|성기|창녀|자살|병신|지랄|새끼|씨발|좆|보지|자지|오줌|똥|시체|시신|살인|마약|변태|정액|자위|년놈|미친/;
 /** 자주 쓰는 단어(사전 앞쪽 maxIdx개) 사이에서의 순위 구간 [lo, hi) — AI 힌트용 */
-export function bandCommon(hidden, lo, hi, maxIdx = 10000) {
+export function bandCommon(hidden, lo, hi, minLevel = 2) {
   const p = prepare(hidden);
   if (!p) return [];
   const out = [];
   let pos = 0;
   for (const i of p.order) {
-    if (i >= maxIdx || words[i].length < 2 || BOT_BAN.test(words[i])) continue;
+    if (common[i] < minLevel || words[i].length < 2 || BOT_BAN.test(words[i])) continue;
     if (pos >= lo && pos < hi) out.push({ w: words[i], i, s: scoreIdx(p, i) });
     pos++;
     if (pos >= hi) break;
