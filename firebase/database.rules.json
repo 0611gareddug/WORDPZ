@@ -1,0 +1,34 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        "meta": { ".read": "auth != null", ".write": "auth != null" },
+        "players": {
+          ".read": "auth != null",
+          "$uid": { ".write": "auth != null", ".validate": "newData.child('name').isString() || !newData.exists() || newData.child('online').exists()" }
+        },
+        "game": { ".read": "auth != null", ".write": "auth != null" },
+        "picks": { ".read": "auth != null", ".write": "auth != null" },
+        "hash": {
+          ".read": "auth != null",
+          ".write": "auth != null && !newData.exists()",
+          "$uid": { ".write": "auth != null && auth.uid === $uid" }
+        },
+        "live": { ".read": "auth != null", ".write": "auth != null" },
+        "reveal": { ".read": "auth != null", ".write": "auth != null" },
+        "ans": {
+          ".read": "auth != null",
+          ".write": "auth != null && !newData.exists()",
+          "$tk": { "$st": { "$uid": { ".write": "auth != null && auth.uid === $uid" } } }
+        },
+        "chat": {
+          ".read": "auth != null",
+          "$id": { ".write": "auth != null", ".validate": "!newData.exists() || newData.child('x').val().length <= 120" }
+        },
+        "sec": {
+          "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" }
+        }
+      }
+    }
+  }
+}

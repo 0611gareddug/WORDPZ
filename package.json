@@ -1,0 +1,19 @@
+{
+  "name": "hidden-word",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:dev": "node tools/build.mjs --dev",
+    "serve": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "javascript-obfuscator": "^4.1.1"
+  },
+  "dependencies": {
+    "firebase": "^10.14.1",
+    "qrcode-generator": "^1.4.4"
+  }
+}
