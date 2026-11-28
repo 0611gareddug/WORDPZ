@@ -4,7 +4,7 @@
 import { norm, randInt } from './util.js';
 
 const DIM = 256;
-const DATA_VER = 'v3';
+const DATA_VER = 'v4';
 const BASE = 'data/';
 
 let words = null;     // string[]
@@ -13,7 +13,9 @@ let vec = null;       // Int8Array N*DIM
 let inv = null;       // Float32Array 1/norm
 let rel = null;       // Set<number>
 let common = null;    // Uint8Array: 2=아주 흔한 일상어, 1=흔한 말, 0=드문 말
-let hub = null;       // Float32Array: 각 단어의 이웃 밀집도 (쏠림 보정용)
+let hub = null;
+let homo = null;
+let homoRaw = null;      // Map<단어 번호, [{v: Float32Array(뜻 벡터), h: 쏠림, a: Set(대표 단어)}]> 동음이의어       // Float32Array: 각 단어의 이웃 밀집도 (쏠림 보정용)
 const HUB_LAMBDA = 0.5;
 let tiers = null;     // {easy:number[], normal:number[], hard:number[]}
 let loading = null;
@@ -68,10 +70,11 @@ export function loadDict(onProgress = () => {}) {
     } else {
       vecBuf = fetchCached('vec.bin', (g, t) => { parts.v = t ? g / t : 0.5; report(); });
     }
-    const [wb, vb, rb, tb, hb, cb] = await Promise.all([
-      wordsBuf, vecBuf, fetchCached('rel.bin'), fetchCached('tiers.json'), fetchCached('hub.bin'), fetchCached('common.bin'),
+    const [wb, vb, rb, tb, hb, cb, hm] = await Promise.all([
+      wordsBuf, vecBuf, fetchCached('rel.bin'), fetchCached('tiers.json'), fetchCached('hub.bin'), fetchCached('common.bin'), fetchCached('homonyms.json'),
     ]);
     common = new Uint8Array(cb);
+    homoRaw = JSON.parse(new TextDecoder().decode(hm));
     words = new TextDecoder().decode(wb).split('\n');
     index = new Map(words.map((w, i) => [w, i]));
     vec = new Int8Array(vb);
@@ -90,6 +93,16 @@ export function loadDict(onProgress = () => {}) {
     const h16 = new Uint16Array(hb);
     hub = new Float32Array(h16.length);
     for (let i = 0; i < h16.length; i++) hub[i] = h16[i] / 65535;
+    homo = new Map();
+    for (const [k, senses] of Object.entries(homoRaw)) {
+      homo.set(+k, senses.map((s) => {
+        const v = new Float32Array(DIM);
+        for (const a of s.a) { const o = a * DIM, n = inv[a]; for (let d = 0; d < DIM; d++) v[d] += vec[o + d] * n; }
+        let l = 0; for (let d = 0; d < DIM; d++) l += v[d] * v[d];
+        l = 1 / Math.sqrt(l || 1); for (let d = 0; d < DIM; d++) v[d] *= l;
+        return { v, h: s.h, a: new Set(s.a) };
+      }));
+    }
     onProgress(1);
     return true;
   })();
@@ -136,6 +149,26 @@ function simAll(h) {
   }
   return out;
 }
+/** 실수 벡터(정규화됨)와 전체 단어의 코사인 */
+function simVec(v) {
+  const N = words.length;
+  const out = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const o = i * DIM;
+    let s = 0;
+    for (let d = 0; d < DIM; d += 4) {
+      s += v[d] * vec[o + d] + v[d + 1] * vec[o + d + 1] + v[d + 2] * vec[o + d + 2] + v[d + 3] * vec[o + d + 3];
+    }
+    out[i] = s * inv[i];
+  }
+  return out;
+}
+function dotRow(v, i) {
+  const o = i * DIM; let s = 0;
+  for (let d = 0; d < DIM; d++) s += v[d] * vec[o + d];
+  return s * inv[i];
+}
+function dotVV(a, b) { let s = 0; for (let d = 0; d < DIM; d++) s += a[d] * b[d]; return s; }
 /*! javascript-obfuscator:enable */
 
 const prepCache = new Map();
@@ -146,24 +179,58 @@ export function prepare(hidden) {
   if (prepCache.has(h)) return prepCache.get(h);
   const hi = index.get(h);
   if (hi === undefined) return null;
-  const sims = simAll(hi);
   const N = words.length;
-  const order = [];
+  const allowed = new Uint8Array(N);
+  let cnt = 0;
   for (let i = 0; i < N; i++) {
-    if (i === hi) continue;
-    if (words[i].includes(h)) continue; // 히든 워드를 포함한 단어는 힌트 불가 → 순위에서 제외
-    order.push(i);
+    if (i === hi || words[i].includes(h)) continue; // 히든 워드를 포함한 단어는 힌트 불가
+    allowed[i] = 1; cnt++;
   }
-  // 쏠림 보정(CSLS): 드문 단어끼리 과하게 가까워지는 현상을 줄임
-  const adj = new Float32Array(N);
-  for (let i = 0; i < N; i++) adj[i] = sims[i] - HUB_LAMBDA * hub[i];
-  order.sort((a, b) => adj[b] - adj[a]);
+  // 히든 워드의 뜻들: 기본 뜻 + (동음이의어라면) 다른 뜻들
+  const hSenses = homo.get(hi) || [];
+  const views = [{ sims: simAll(hi), base: null }];
+  for (const sn of hSenses) views.push({ sims: simVec(sn.v), base: sn });
+  const Z = new Float32Array(N).fill(-99);
+  for (const vw of views) {
+    // 쏠림 보정(CSLS) 후 표준점수
+    let sum = 0, sq = 0;
+    const adj = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const a = vw.sims[i] - HUB_LAMBDA * hub[i];
+      adj[i] = a;
+      if (allowed[i]) { sum += a; sq += a * a; }
+    }
+    const mu = sum / cnt;
+    const sd = Math.sqrt(Math.max(1e-9, sq / cnt - mu * mu));
+    for (let i = 0; i < N; i++) {
+      if (!allowed[i]) continue;
+      const z = (adj[i] - mu) / sd;
+      if (z > Z[i]) Z[i] = z;
+    }
+    // 힌트 쪽 동음이의어: 힌트 단어의 다른 뜻으로도 비교
+    const hv = vw.base ? vw.base.v : null;
+    for (const [w, senses] of homo) {
+      if (!allowed[w]) continue;
+      for (const sn of senses) {
+        const c = hv ? dotVV(hv, sn.v) : dotRow(sn.v, hi);
+        const z = (c - HUB_LAMBDA * sn.h - mu) / sd;
+        if (z > Z[w]) Z[w] = z;
+      }
+    }
+  }
+  // 뜻을 정의하는 대표 단어는 확실히 가깝게 (예: 히든 '눈' ↔ '겨울', 히든 '겨울' ↔ 힌트 '눈')
+  const ANCHOR_Z = 6.8;
+  for (const sn of hSenses) for (const a of sn.a) if (allowed[a] && Z[a] < ANCHOR_Z) Z[a] = ANCHOR_Z;
+  for (const [w, senses] of homo) {
+    if (!allowed[w]) continue;
+    for (const sn of senses) if (sn.a.has(hi) && Z[w] < ANCHOR_Z) Z[w] = ANCHOR_Z;
+  }
+  const order = [];
+  for (let i = 0; i < N; i++) if (allowed[i]) order.push(i);
+  order.sort((a, b) => Z[b] - Z[a]);
   const rank = new Int32Array(N).fill(0);
-  let sum = 0, sq = 0;
-  for (let k = 0; k < order.length; k++) { rank[order[k]] = k + 1; const v = adj[order[k]]; sum += v; sq += v * v; }
-  const mu = sum / order.length;
-  const sd = Math.sqrt(Math.max(1e-9, sq / order.length - mu * mu));
-  const p = { h, hi, sims, adj, order, rank, mu, sd };
+  for (let k = 0; k < order.length; k++) rank[order[k]] = k + 1;
+  const p = { h, hi, sims: views[0].sims, Z, order, rank };
   if (prepCache.size > 6) prepCache.clear();
   prepCache.set(h, p);
   return p;
@@ -174,7 +241,7 @@ const relKey = (a, b) => (a < b ? a * 65536 + b : b * 65536 + a);
 function scoreIdx(p, i) {
   const r = p.rank[i];
   if (!r) return 0;
-  let s = zScore((p.adj[i] - p.mu) / p.sd);
+  let s = zScore(p.Z[i]);
   if (r < RANK_FLOOR.length) s = Math.max(s, RANK_FLOOR[r]);
   if (rel.has(relKey(p.hi, i))) {
     // 관계적 구조 보정: 부분↔전체·상하위 관계면 최소 70~85%

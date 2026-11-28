@@ -73,7 +73,7 @@ html = html.replace(/__BUILD__/g, BUILD).replace(/\n\s*/g, '\n');
 await fs.writeFile(path.join(OUT, 'index.html'), html);
 
 // 5) 데이터
-for (const f of ['words.txt', 'rel.bin', 'tiers.json', 'vec.bin', 'hub.bin', 'common.bin']) {
+for (const f of ['words.txt', 'rel.bin', 'tiers.json', 'vec.bin', 'hub.bin', 'common.bin', 'homonyms.json']) {
   await fs.copyFile(path.join(SRC, 'data', f), path.join(OUT, 'data', f));
 }
 const vec = await fs.readFile(path.join(SRC, 'data/vec.bin'));

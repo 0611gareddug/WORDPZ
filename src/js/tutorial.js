@@ -82,8 +82,9 @@ const SCENES = [
       '첫째, 의미적 거리. 시작과 출발처럼 뜻이 가까울수록 점수가 높아요.',
       '둘째, 문맥적 공생. 비와 우산처럼 함께 자주 쓰이면 점수가 높아요.',
       '셋째, 관계적 구조. 바퀴와 자전거처럼 부분과 전체로 이어지면 점수가 높아요.',
+      '뜻이 여러 개인 단어는 가장 가까운 뜻으로 계산돼요. 겨울과 눈처럼요. 이걸 이용해 상대를 헷갈리게 해 보세요!',
     ],
-    visual: () => `<div class="tv-pairs">${[['의미적 거리', '시작', '출발'], ['문맥적 공생', '비', '우산'], ['관계적 구조', '바퀴', '자전거']].map(([k, a, b], i) => `<div class="tv-pair" ${at(i)}><div class="label">${k}</div><div class="row" style="justify-content:center"><span class="tv-w">${a}</span><i class="tv-link"></i><span class="tv-w">${b}</span></div></div>`).join('')}</div>`,
+    visual: () => `<div class="tv-pairs">${[['의미적 거리', '시작', '출발'], ['문맥적 공생', '비', '우산'], ['관계적 구조', '바퀴', '자전거'], ['동음이의어 · 가장 가까운 뜻', '겨울', '눈(雪)']].map(([k, a, b], i) => `<div class="tv-pair" ${at(i)}><div class="label">${k}</div><div class="row" style="justify-content:center"><span class="tv-w">${a}</span><i class="tv-link"></i><span class="tv-w">${b}</span></div></div>`).join('')}</div>`,
   },
   {
     kicker: 'STEP 5 · 95% 규칙', title: '너무 가까우면 STOP',
