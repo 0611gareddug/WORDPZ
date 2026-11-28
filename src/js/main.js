@@ -114,7 +114,7 @@ function drawTop() {
   const r = app.room;
   const ap = audioPref();
   $('.topbar').classList.toggle('in-room', !!r?.code);
-  patch($('[data-region="top-room"]'), r?.code ? `<button class="chip" data-act="copy-code" style="cursor:pointer">ROOM ${esc(r.code)}</button>` : '');
+  patch($('[data-region="top-room"]'), r?.code ? (r.meta?.offline ? '<span class="chip ai">SOLO · AI 대전</span>' : `<button class="chip" data-act="copy-code" style="cursor:pointer">ROOM ${esc(r.code)}</button>`) : '');
   $('[data-act="bgm"]').classList.toggle('off', !ap.bgm);
   const s = $('[data-act="sfx"]');
   s.classList.toggle('off', !ap.sfx);

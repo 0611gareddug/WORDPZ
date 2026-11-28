@@ -206,7 +206,13 @@ export class P2PStore {
     this._setStatus('host');
   }
   _accept(conn) {
-    conn.on('data', (m) => this._hostMsg(conn, m));
+    conn._seen = Date.now();
+    if (!this.reapT) {
+      this.reapT = setInterval(() => {
+        for (const c of [...this.conns.keys()]) if (Date.now() - (c._seen || 0) > 12000) { try { c.close(); } catch { /* noop */ } this._dropConn(c); }
+      }, 3000);
+    }
+    conn.on('data', (m) => { conn._seen = Date.now(); this._hostMsg(conn, m); });
     conn.on('close', () => this._dropConn(conn));
     conn.on('error', () => this._dropConn(conn));
   }
@@ -288,7 +294,11 @@ export class P2PStore {
           this._notify();
           this._wireHost(conn);
           finish(true);
-        } else if (done && this.hostConn === conn) this._clientMsg(m);
+          if (this.outbox?.length) {
+            const box = this.outbox; this.outbox = [];
+            for (const msg of box) { this._applyOps(msg.ops); this._send(msg); }
+          }
+        } else if (done && this.hostConn === conn) { this.lastHostMsg = Date.now(); this._clientMsg(m); }
       });
       setTimeout(() => { if (!done) { try { conn.close(); } catch { /* noop */ } finish(false); } }, 7000);
     });
@@ -296,8 +306,19 @@ export class P2PStore {
   _wireHost(conn) {
     this._setStatus('client');
     clearInterval(this.pingT);
-    this.pingT = setInterval(() => this._send({ t: 'ping', c: Date.now() }), 4000);
-    const lost = () => { if (this.hostConn === conn) { this.hostConn = null; clearInterval(this.pingT); this._hostLost(); } };
+    this.lastHostMsg = Date.now();
+    const lost = () => {
+      if (this.hostConn !== conn) return;
+      this.hostConn = null;
+      clearInterval(this.pingT);
+      try { conn.close(); } catch { /* noop */ }
+      this._hostLost();
+    };
+    // 생존 신호: 2초마다 확인, 8초간 응답이 없으면 끊긴 것으로 판단
+    this.pingT = setInterval(() => {
+      if (Date.now() - this.lastHostMsg > 8000 || !conn.open) { lost(); return; }
+      this._send({ t: 'ping', c: Date.now() });
+    }, 2000);
     conn.on('close', lost);
     conn.on('error', lost);
   }
@@ -319,7 +340,11 @@ export class P2PStore {
     }
   }
   _send(msg) {
-    if (this.hostConn && this.hostConn.open) { try { this.hostConn.send(msg); } catch { /* noop */ } }
+    if (this.hostConn && this.hostConn.open) {
+      try { this.hostConn.send(msg); return; } catch { /* 아래에서 보관 */ }
+    }
+    // 재연결 중에 보낸 변경 사항은 보관했다가 다시 연결되면 전송
+    if (msg.t === 'ops') { this.outbox = this.outbox || []; this.outbox.push(msg); }
   }
 
   // ───────── 방장 승계 ─────────
@@ -365,6 +390,8 @@ export class P2PStore {
       if (p.bot) continue;
       ops.push([`rooms/${this.code}/players/${uid}/online`, uid === this.uid]);
     }
+    for (const msg of this.outbox || []) ops.push(...msg.ops);
+    this.outbox = [];
     await this._write(ops);
     this.byeNext = null;
     this._setStatus('host', { promoted: true, old });
@@ -379,6 +406,7 @@ export class P2PStore {
   close() {
     this.closed = true;
     clearInterval(this.pingT);
+    clearInterval(this.reapT);
     try { this.hostConn?.close(); } catch { /* noop */ }
     for (const c of this.conns.keys()) { try { c.close(); } catch { /* noop */ } }
     try { this.peer?.destroy(); } catch { /* noop */ }
