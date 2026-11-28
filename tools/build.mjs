@@ -3,7 +3,7 @@
 //   npm run build:dev  : 번들만 (난독화·보호 기능 끔, 디버깅용)
 import { build } from 'esbuild';
 import JavaScriptObfuscator from 'javascript-obfuscator';
-import { promises as fs, existsSync, readFileSync } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 
@@ -13,14 +13,6 @@ const SRC = path.join(ROOT, 'src');
 const OUT = path.join(ROOT, 'docs');
 const ASSETS = path.join(OUT, 'assets');
 const BUILD = Date.now().toString(36);
-
-// 기존 Firebase 설정 보존
-const cfgOut = path.join(OUT, 'firebase-config.js');
-let keepCfg = null;
-if (existsSync(cfgOut)) {
-  const t = readFileSync(cfgOut, 'utf8');
-  if (/apiKey:\s*['"][^'"]+['"]/.test(t)) keepCfg = t;
-}
 
 await fs.rm(ASSETS, { recursive: true, force: true });
 await fs.mkdir(path.join(OUT, 'data'), { recursive: true });
@@ -42,7 +34,7 @@ if (!DEV) {
   for (const rel of files) {
     const f = path.join(ROOT, rel);
     const code = await fs.readFile(f, 'utf8');
-    const isVendor = code.length > 150000; // Firebase SDK 청크는 가볍게 처리
+    const isVendor = false;
     const ob = JavaScriptObfuscator.obfuscate(code, {
       compact: true,
       target: 'browser',
@@ -88,7 +80,6 @@ const vec = await fs.readFile(path.join(SRC, 'data/vec.bin'));
 await fs.writeFile(path.join(OUT, 'data/vec.bin.gz'), gzipSync(vec, { level: 9 }));
 
 // 6) 설정 · 기타
-await fs.writeFile(cfgOut, keepCfg ?? (await fs.readFile(path.join(SRC, 'firebase-config.js'), 'utf8')));
 await fs.writeFile(path.join(OUT, '.nojekyll'), '');
 
 const sizes = [];

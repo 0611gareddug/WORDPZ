@@ -8,6 +8,7 @@ import { sfx, unlockAudio, audioPref, setAudio, setBgmMood } from './audio.js';
 import { ICON, emblem, patch, forget, toast, modal, confirmBox, initTimers, toggleFullscreen, isFull } from './ui.js';
 import * as V from './views.js';
 import { openTutorial } from './tutorial.js';
+import { addBot } from './bots.js';
 import { protect } from './protect.js';
 import { AVATARS, COLORS, LIMITS, MAX_PLAYERS, STOP_SCORE } from './rules.js';
 
@@ -246,14 +247,30 @@ function stopFx() {
 async function enterRoom(fn) {
   if (!app.profile.name?.trim()) { toast('닉네임을 입력해 주세요.', 'err'); $('#nick')?.focus(); return; }
   safeLS('hw.profile', app.profile);
-  const room = new Room(app.store);
+  const store = createStore();
+  const room = new Room(store);
+  const wait = modal('<div class="center" style="padding:10px 0"><div class="spinner"></div><p class="muted" style="margin:14px 0 0">방에 연결하는 중이에요…</p></div>');
   try {
     await fn(room);
   } catch (e) {
+    wait.close();
     toast(e.message || '입장하지 못했어요.', 'err');
-    await room.leave().catch(() => {});
+    try { store.close(); } catch { /* noop */ }
     return;
-  }
+  } finally { wait.el.parentElement?.remove(); }
+  app.store = store;
+  store.onStatus((st, info) => {
+    if (app.room !== room) return;
+    if (st === 'reconnecting') toast('방장과 연결이 끊겼어요. 새 방장에게 다시 연결하는 중…');
+    if (st === 'client' && app.fx.wasLost) toast('다시 연결됐어요');
+    if (st === 'host' && info?.promoted) toast('방장이 나가서 당신이 새 방장이 되었어요');
+    if (st === 'lost') {
+      modal('<h3>방과의 연결이 끊어졌어요</h3><p class="muted">방장과 다른 참가자 모두와 연결할 수 없어요. 인터넷 연결을 확인한 뒤 같은 방 코드로 다시 들어가 보세요.</p><button class="btn block" data-close>확인</button>');
+      leaveRoom();
+    }
+    if (st === 'kicked') kickedOut();
+    app.fx.wasLost = st === 'reconnecting';
+  });
   app.room = room;
   app.host = new HostEngine(room);
   app.fx = {};
@@ -262,7 +279,7 @@ async function enterRoom(fn) {
     effects();
     render();
   });
-  if (location.hash !== '#' + room.code) history.replaceState(null, '', '#' + room.code);
+  if (!room.meta?.offline && location.hash !== '#' + room.code) history.replaceState(null, '', '#' + room.code);
   sfx.join();
   render();
 }
@@ -282,7 +299,7 @@ async function kickedOut() {
   r.kicked = false;
   for (const u of r.unsubs) u();
   clearInterval(r.tick);
-  if (r.stopPresence) r.stopPresence();
+  try { r.s.close(); } catch { /* noop */ }
   safeLS('hw.session', null);
   history.replaceState(null, '', location.pathname + location.search);
   modal('<h3>방에서 내보내졌어요</h3><p class="muted">방장이 당신을 강퇴했어요.</p><button class="btn block" data-close>확인</button>');
@@ -292,6 +309,7 @@ async function kickedOut() {
 // ───────── 이벤트 ─────────
 const actions = {
   async create() { await enterRoom((room) => room.create(app.profile)); },
+  async solo() { await enterRoom((room) => room.create(app.profile, { offline: true })); },
   async join() {
     const code = ($('#joincode')?.value || '').toUpperCase().trim();
     if (!validCode(code)) { toast('방 코드 6자리를 정확히 입력해 주세요.', 'err'); return; }
@@ -325,10 +343,16 @@ const actions = {
   },
   async kick(el) {
     const u = el.dataset.u;
+    if (app.room.players[u]?.bot) { await app.room.kick(u); return; }
     if (await confirmBox(`${app.room.name(u)}님을 강퇴할까요?`, '강퇴')) await app.room.kick(u);
   },
   async 'be-player'() { if (app.room.playerList().length < MAX_PLAYERS) await app.room.setRole(app.room.uid, 'player'); },
   async 'be-spec'() { await app.room.setRole(app.room.uid, 'spec'); },
+  async 'add-bot'(el) {
+    if (app.room.playerList().length >= MAX_PLAYERS) { toast('자리가 모두 찼어요.', 'err'); return; }
+    await addBot(app.room, el.dataset.l);
+    sfx.join();
+  },
   async set(el) { await app.room.setSettings({ [el.dataset.k]: el.dataset.v }); },
   async step(el) {
     const k = el.dataset.k, d = +el.dataset.d;
@@ -473,14 +497,7 @@ function loadDict() {
 // ───────── 시작 ─────────
 (async function boot() {
   main.innerHTML = '<div style="padding:80px 0" class="center"><div class="spinner"></div><p class="muted">불러오는 중…</p></div>';
-  try {
-    app.store = await createStore();
-  } catch (e) {
-    console.error(e);
-    main.innerHTML = `<div class="card center" style="max-width:480px;margin:40px auto"><h3>서버에 연결하지 못했어요</h3><p class="muted">Firebase 설정(익명 로그인 사용 설정, databaseURL)을 확인해 주세요.<br><small>${esc(e.message || '')}</small></p><a class="btn" href="?mode=local">로컬 테스트 모드로 열기</a></div>`;
-    return;
-  }
-  initTimers(() => app.store.now(), (sec) => {
+  initTimers(() => (app.room ? app.room.s.now() : Date.now()), (sec) => {
     const g = app.room?.game;
     if (!g || !['hint', 'answer'].includes(g.phase)) return;
     const mine = (g.phase === 'hint' && g.hinter === app.room.uid) || (g.phase === 'answer' && g.hinter !== app.room.uid);

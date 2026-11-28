@@ -3,7 +3,7 @@ import { roomCodeGen, validCode, norm, wordHash, vals, safeLS, randInt, shuffle 
 import { DEFAULT_SETTINGS, MAX_PLAYERS, STOP_SCORE, T } from './rules.js';
 import * as D from './dict.js';
 
-const NODES = ['meta', 'players', 'game', 'picks', 'hash', 'live', 'reveal', 'ans', 'chat'];
+const NODES = ['meta', 'players', 'game', 'picks', 'hash', 'live', 'reveal', 'ans', 'chat', 'botsec'];
 
 export class Room {
   constructor(store) {
@@ -41,24 +41,33 @@ export class Room {
   name(uid) { return this.players[uid]?.name || (this.game?.names?.[uid]) || '???'; }
 
   // ───────── 입장 ─────────
-  async create(profile) {
-    let code;
-    for (let i = 0; i < 8; i++) {
+  /** 방 만들기. offline=true면 네트워크 없이 혼자(AI와) 플레이 */
+  async create(profile, { offline = false } = {}) {
+    let code, lastErr;
+    for (let i = 0; i < 5; i++) {
       code = roomCodeGen();
-      const ex = await this.s.get(`rooms/${code}/meta`);
-      if (!ex) break;
+      try { await this.s.host(code, { offline }); lastErr = null; break; } catch (e) { lastErr = e; if (e.type !== 'unavailable-id') break; }
     }
+    if (lastErr) throw netError(lastErr);
     const now = this.s.now();
     await this.s.set(`rooms/${code}/meta`, {
-      code, host: this.uid, status: 'lobby', createdAt: now, gid: 1,
+      code, host: this.uid, status: 'lobby', createdAt: now, gid: 1, epoch: 0, offline: offline || null,
       settings: { ...DEFAULT_SETTINGS },
     });
-    return this.join(code, profile);
+    return this._enter(code, profile);
   }
 
   async join(code, profile) {
     code = String(code || '').toUpperCase().trim();
     if (!validCode(code)) throw new Error('방 코드는 영문·숫자 6자리예요.');
+    const sess = lastSession();
+    try {
+      await this.s.connect(code, { epochHint: sess?.code === code ? sess.epoch || 0 : 0 });
+    } catch (e) { throw netError(e); }
+    return this._enter(code, profile);
+  }
+
+  async _enter(code, profile) {
     const meta = await this.s.get(`rooms/${code}/meta`);
     if (!meta) throw new Error('방을 찾을 수 없어요. 코드를 확인해 주세요.');
     if (meta.banned && meta.banned[this.uid]) throw new Error('이 방에서 내보내져 다시 들어갈 수 없어요.');
@@ -74,69 +83,51 @@ export class Room {
       name: profile.name, av: profile.av, col: profile.col, role,
       seat: mine?.seat || this.s.now(), online: true, seen: this.s.now(),
     });
-    this.stopPresence = this.s.presence(this.p(`players/${this.uid}`));
     for (const n of NODES) {
       this.unsubs.push(this.s.on(this.p(n), (v) => { this.d[n] = v; this._changed(n); }));
     }
     this.unsubs.push(this.s.on(this.p(`sec/${this.uid}`), (v) => { this.sec = v; this._changed('sec'); }));
-    safeLS('hw.session', { code, t: Date.now() });
+    if (!meta.offline) this._saveSession();
     this.tick = setInterval(() => this._tick(), 1000);
     return role;
   }
+  _saveSession() { if (!this.meta?.offline) safeLS('hw.session', { code: this.code, t: Date.now(), epoch: this.meta?.epoch || this.s.epoch || 0 }); }
 
   async leave() {
     clearInterval(this.tick);
     for (const u of this.unsubs) u();
     this.unsubs = [];
-    if (this.stopPresence) this.stopPresence();
     if (this.code) {
       try {
         if (this.meta?.status === 'lobby') await this.s.remove(this.p(`players/${this.uid}`));
         else await this.s.update(this.p(`players/${this.uid}`), { online: false });
-        if (this.isHost) await this._handoffHost(true);
+        if (this.isHost) await this.s.handoff();
       } catch { /* noop */ }
     }
     safeLS('hw.session', null);
+    this.s.close();
     this.code = null; this.d = {}; this.sec = null;
   }
 
   _changed(node) {
-    if (node === 'meta' && this.meta?.banned?.[this.uid]) {
-      this.kicked = true;
-    }
+    if (node === 'meta' && this.meta?.banned?.[this.uid]) this.kicked = true;
+    if (node === 'meta' && this.meta?.epoch) this._saveSession();
     this._agent();
     this.emit();
   }
-
-  // ───────── 방장 승계 ─────────
   _tick() {
     if (!this.code || !this.meta) return;
-    const now = Date.now();
-    for (const uid of Object.keys(this.players)) {
-      if (this.online(uid)) delete this.offlineSince[uid];
-      else if (!this.offlineSince[uid]) this.offlineSince[uid] = now;
-    }
-    const host = this.meta.host;
-    const hostGone = !this.players[host] || (this.offlineSince[host] && now - this.offlineSince[host] > 4000);
-    if (hostGone) this._handoffHost(false);
+    if (this.s.kicked) this.kicked = true;
     this._agent();
     this.emit();
-  }
-  async _handoffHost(leaving) {
-    const cands = Object.entries(this.players)
-      .filter(([uid]) => this.online(uid) && !(leaving && uid === this.uid))
-      .sort((a, b) => (a[1].role === b[1].role ? (a[1].seat || 0) - (b[1].seat || 0) : a[1].role === 'player' ? -1 : 1));
-    const next = cands[0]?.[0];
-    if (!next) return;
-    if (!leaving && next !== this.uid) return; // 가장 먼저 들어온 접속자만 승계 시도
-    const old = this.meta.host;
-    await this.s.tx(this.p('meta/host'), (cur) => (cur === old ? next : undefined));
   }
 
   // ───────── 방장 기능 ─────────
   setSettings(patch) { return this.s.update(this.p('meta/settings'), patch); }
   async kick(uid) {
-    await this.s.update(this.p(''), { [`meta/banned/${uid}`]: true, [`players/${uid}`]: null });
+    const bot = this.players[uid]?.bot;
+    await this.s.update(this.p(''), { ...(bot ? {} : { [`meta/banned/${uid}`]: true }), [`players/${uid}`]: null, [`botsec/${uid}`]: null });
+    if (!bot) this.s.closeUid(uid);
   }
   async setRole(uid, role) { await this.s.update(this.p(`players/${uid}`), { role }); }
 
@@ -165,14 +156,7 @@ export class Room {
   }
   async pickEnvelope(idx) {
     if (this.myPick() !== null) return false;
-    const r = await this.s.tx(this.p('picks'), (cur) => {
-      cur = cur || {};
-      if (Object.values(cur).includes(this.uid)) return undefined;
-      if (cur[idx]) return undefined;
-      cur[idx] = this.uid;
-      return cur;
-    });
-    return r.committed;
+    return this.s.cas(this.p(`picks/${idx}`), null, this.uid);
   }
   secFresh() { return this.sec && this.sec.gid === this.meta?.gid ? this.sec : null; }
   myEnvelope() { return this.secFresh()?.env ? vals(this.secFresh().env) : null; }
@@ -306,6 +290,14 @@ export class Room {
       });
     }
   }
+}
+
+function netError(e) {
+  const t = e?.type;
+  if (t === 'not-found' || t === 'peer-unavailable') return new Error('방을 찾을 수 없어요. 방 코드를 확인하거나 방장이 접속 중인지 확인해 주세요.');
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'timeout' || t === 'socket-closed') return new Error('연결 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+  if (t === 'browser-incompatible') return new Error('이 브라우저는 실시간 연결(WebRTC)을 지원하지 않아요. 최신 Chrome·Safari를 사용해 주세요.');
+  return new Error(e?.message || '연결하지 못했어요.');
 }
 
 export function lastSession() {

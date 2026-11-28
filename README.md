@@ -1,6 +1,6 @@
 # 🎴 히든 워드 (Hidden Word)
 
-AI가 계산한 **단어 유사도 점수**만을 단서로 상대의 비밀 단어를 추리하고, 내 단어는 끝까지 숨기는 3~6인 온라인 추리·심리 게임입니다.
+AI가 계산한 **단어 유사도 점수**만을 단서로 상대의 비밀 단어를 추리하고, 내 단어는 끝까지 숨기는 3~6인 온라인 추리·심리 게임입니다. 친구들과 방 코드로, 또는 혼자 AI와 플레이할 수 있어요.
 
 - 배포 주소 (GitHub Pages 설정 후): **https://0611gareddug.github.io/WORDPZ/**
 - 방 초대 링크 형식: `https://0611gareddug.github.io/WORDPZ/#방코드`
@@ -13,16 +13,15 @@ AI가 계산한 **단어 유사도 점수**만을 단서로 상대의 비밀 단
 WORDPZ/
 ├─ docs/                    ← GitHub Pages로 배포되는 폴더 (난독화된 결과물)
 │  ├─ index.html
-│  ├─ firebase-config.js    ← ★ Firebase 설정값을 넣는 파일 (빌드 없이 바로 수정 가능)
 │  ├─ assets/               ← 번들·난독화된 JS, 압축된 CSS
 │  └─ data/                 ← 한국어 명사 사전(38,434개)·의미 벡터·관계 보정표·봉투 단어
 ├─ src/                     ← 원본 소스 (유지보수용, 난독화 전)
-│  ├─ index.html, firebase-config.js
+│  ├─ index.html
 │  ├─ css/style.css
-│  ├─ js/                   ← main, room(방·출석·방장 승계), host(게임 진행 엔진), dict(채점),
-│  │                           views(화면), tutorial(모션 튜토리얼), audio(효과음·BGM), protect(소스 보호) …
+│  ├─ js/                   ← main, store-p2p(방장 기기 서버·승계), room(방), host(게임 진행 엔진),
+│  │                           bots(AI 플레이어), dict(채점), views(화면), tutorial(모션 튜토리얼),
+│  │                           audio(효과음·BGM), protect(소스 보호) …
 │  └─ data/                 ← 사전 데이터 원본
-├─ firebase/database.rules.json  ← Firebase 보안 규칙
 ├─ tools/
 │  ├─ build.mjs             ← src → docs 빌드 (번들 + 난독화)
 │  ├─ serve.mjs             ← 로컬 확인용 서버
@@ -35,40 +34,35 @@ WORDPZ/
 
 ---
 
-## 🚀 1단계: GitHub Pages 배포
+## 🚀 배포 (GitHub Pages)
 
 1. GitHub 저장소 → **Settings → Pages**
 2. **Source**: `Deploy from a branch`
-3. **Branch**: 배포할 브랜치(예: `main`) / 폴더 **`/docs`** 선택 → Save
+3. **Branch**: 배포할 브랜치 / 폴더 **`/docs`** 선택 → Save
 4. 1~2분 후 `https://0611gareddug.github.io/WORDPZ/` 접속
 
-Firebase를 연결하기 전에는 **로컬 테스트 모드**로 열립니다. 같은 브라우저의 여러 탭끼리만 방이 연결되며, 화면 하단에 안내 문구가 표시됩니다.
+**추가 설정은 필요 없어요.** 서버·가입·API 키 없이 바로 동작합니다.
 
-## 🔥 2단계: Firebase 연결 (온라인 멀티플레이)
+## 🔗 연결 방식 (방장 기기 = 서버)
 
-1. https://console.firebase.google.com → **프로젝트 추가** (Google 애널리틱스는 꺼도 됨)
-2. 왼쪽 메뉴 **빌드 → Authentication → 시작하기 → 로그인 방법 → `익명` 사용 설정**
-3. **빌드 → Realtime Database → 데이터베이스 만들기** (위치: `asia-southeast1` 권장, **잠금 모드**로 시작)
-4. Realtime Database → **규칙** 탭 → `firebase/database.rules.json` 내용을 붙여넣고 **게시**
-5. **프로젝트 설정(⚙️) → 일반 → 내 앱 → 웹 앱(`</>`) 추가** → 표시되는 `firebaseConfig` 값 확인
-6. `docs/firebase-config.js`를 열어 값을 채운 뒤 커밋·푸시:
+- **방 만들기**를 누른 사람의 기기가 서버 역할을 합니다. 다른 사람은 **방 코드만 입력하면** 방장 기기에 직접 연결돼요 (WebRTC P2P).
+- 기기끼리 처음 서로를 찾을 때만 무료 공개 연결 안내 서버(PeerJS)를 잠깐 거칩니다. 게임 데이터는 기기끼리 직접 주고받아요.
+- **방장 승계**: 모든 기기가 게임 상태 사본을 갖고 있어요. 방장이 나가거나 끊기면 **가장 먼저 들어온 참가자가 새 방장**이 되고, 나머지는 같은 방 코드로 자동 재연결됩니다.
+- **재접속**: 새로고침해도 같은 방으로 자동 복귀해요. 원래 방장도 참가자로 다시 들어옵니다.
+- **히든 워드 보안**: 내 히든 워드는 **내 기기에만 저장되고 다른 기기로 전송되지 않습니다.**
+- ⚠️ 일부 회사·학교 와이파이나 통신사 환경에서는 기기끼리 직접 연결이 막힐 수 있어요. 이 경우 LTE/5G로 바꾸거나 다른 와이파이를 사용하세요.
 
-```js
-window.HW_FIREBASE_CONFIG = {
-  apiKey: 'AIza…',
-  authDomain: '프로젝트ID.firebaseapp.com',
-  databaseURL: 'https://프로젝트ID-default-rtdb.asia-southeast1.firebasedatabase.app',
-  projectId: '프로젝트ID',
-  appId: '1:…:web:…',
-};
-```
+## 🤖 AI 플레이어
 
-> 이 값은 공개되어도 괜찮은 웹 앱 식별자예요. 데이터 보호는 4번의 보안 규칙이 담당합니다.
-> 같은 값을 `src/firebase-config.js`에도 넣어 두면 다음 빌드 때도 유지됩니다(빌드는 기존 `docs/firebase-config.js` 값을 보존합니다).
+- **혼자 하기 · AI 대전**: 홈 화면에서 누르면 네트워크 없이 AI들과 바로 플레이해요. AI는 최소 2명이 필요해요.
+- **빈자리 채우기**: 온라인 방의 대기실에서 방장이 **AI 추가**(쉬움/보통/어려움)로 빈자리를 채울 수 있어요.
+- AI는 사람처럼 몇 초씩 생각한 뒤 봉투를 고르고, 히든 워드를 정하고, 힌트를 내고, 답안을 추리합니다.
 
-7. (선택) Authentication → 설정 → **승인된 도메인**에 `0611gareddug.github.io`가 있는지 확인
-
-무료 요금제(Spark)로 동시 접속 100명까지 충분히 운영할 수 있어요.
+| 난이도 | 출제 스타일 | 추리 실력 |
+|---|---|---|
+| 쉬움 | 힌트를 많이, 가까운 단어 위주로 | 고득점 힌트 1~2개만 보고 추측 |
+| 보통 | 적당한 거리의 힌트 3~5개 | 모든 힌트를 종합해 추측 |
+| 어려움 | 멀고 애매한 힌트 2~4개 | 후보를 실제 채점 방식으로 검증 (가끔 실수) |
 
 ---
 
@@ -114,7 +108,7 @@ npm run build
 
 ## 🔒 보안·공정성 메모
 
-- 히든 워드 원문은 본인 기기와 본인만 읽을 수 있는 DB 경로(`sec/{uid}`)에만 저장됩니다. 정답 판정은 해시 비교로 합니다.
+- 히든 워드 원문은 본인 기기에만 저장되고, 정답 판정은 해시 비교로 합니다.
 - 우클릭·개발자 도구 단축키·드래그를 차단하고, 개발자 도구 감지와 코드 난독화를 적용했습니다.
 - 다만 채점이 브라우저 안에서 이루어지므로, 전문 지식이 있는 사람이 작정하고 분석하는 것까지 완전히 막을 수는 없어요. 친구끼리 즐기는 용도에 적합합니다.
 
@@ -123,3 +117,4 @@ npm run build
 - 단어 임베딩·명사 목록: [Kiwi (kiwipiepy)](https://github.com/bab2min/kiwipiepy) 모델 (LGPL-3.0 / 모델 데이터 라이선스는 해당 저장소 참고)
 - 관계 데이터: [ConceptNet 5.7](https://conceptnet.io) (CC BY-SA 4.0)
 - 글꼴: Google Fonts (Noto Serif KR, Noto Sans KR, Cinzel)
+- P2P 연결: [PeerJS](https://peerjs.com) (MIT)

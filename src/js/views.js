@@ -4,11 +4,11 @@ import { avatar, emblem, timerHtml, ICON } from './ui.js';
 import { AVATARS, COLORS, DIFF_LABEL, MIN_PLAYERS, MAX_PLAYERS, STOP_SCORE, LIMITS, mult, T } from './rules.js';
 import { wordMap } from './wordmap.js';
 import qrcode from 'qrcode-generator';
+import { BOT_LEVEL } from './bots.js';
 
 // ───────────────────────── 홈 ─────────────────────────
 export function homeView(app) {
   const pf = app.profile;
-  const local = app.store.mode === 'local';
   return `
   <section class="hero">
     ${emblem()}
@@ -26,7 +26,10 @@ export function homeView(app) {
       <div class="av-pick" data-region="av-pick">${avatarPick(pf)}</div>
       <div class="col-pick" data-region="col-pick">${colorPick(pf)}</div>
     </div>
-    <button class="btn lg block" data-act="create">새 방 만들기</button>
+    <div class="row">
+      <button class="btn lg grow" data-act="create">방 만들기</button>
+      <button class="btn lg ghost grow" data-act="solo">혼자 하기 · AI 대전</button>
+    </div>
     <div class="card col">
       <div class="label">방 코드로 입장</div>
       <div class="row">
@@ -39,7 +42,6 @@ export function homeView(app) {
       <button class="btn ghost grow" data-act="history">${ICON.list} 지난 게임 기록</button>
     </div>
     <div data-region="dict">${dictStatus(app)}</div>
-    ${local ? `<div class="mode-note"><b>로컬 테스트 모드</b> · Firebase 설정 전이라 같은 브라우저의 여러 탭끼리만 방이 연결돼요.<br>firebase-config.js를 채우면 온라인 멀티플레이가 켜집니다.</div>` : ''}
     <p class="foot">© 히든 워드 · 유사도는 한국어 의미 모델과 관계 사전을 바탕으로 계산돼요</p>
   </div>`;
 }
@@ -64,7 +66,7 @@ export function lobbyView(app) {
   return `<div data-region="lobby">
   <div class="lobby">
     <div class="col" style="gap:14px">
-      <div class="card deco code-box">
+      ${r.meta.offline ? `<div class="card deco code-box"><div class="label">SOLO MODE</div><div class="code-big gold-text" style="font-size:clamp(28px,8vw,40px);letter-spacing:.05em;padding:0">AI 대전</div><p class="muted" style="margin:0">AI 플레이어를 추가해 혼자 플레이해요.<br>최소 AI 2명이 필요해요.</p></div>` : `<div class="card deco code-box">
         <div class="label">방 코드</div>
         <div class="code-big gold-text">${esc(r.code)}</div>
         <div class="qr">${qrSvg(link)}</div>
@@ -72,13 +74,15 @@ export function lobbyView(app) {
           <button class="btn sm ghost" data-act="copy-link">${ICON.copy} 초대 링크 복사</button>
           ${navigator.share ? '<button class="btn sm ghost" data-act="share">공유하기</button>' : ''}
         </div>
-      </div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">방장 기기가 서버 역할을 해요. 방장이 나가도 다음 사람이 이어받아요.</p>
+      </div>`}
       <div class="card">
         <h3 class="sec-title">참가자 ${players.length}/${MAX_PLAYERS}</h3>
         <div class="plist">
           ${players.map((p) => playerRow(app, p)).join('')}
           ${Array.from({ length: slots }, () => '<div class="pslot">빈 자리</div>').join('')}
         </div>
+        ${host && slots > 0 ? `<div class="bot-add"><div class="label" style="margin:14px 0 8px">AI 플레이어 추가</div><div class="row">${['easy', 'normal', 'hard'].map((l) => `<button class="btn sm ghost grow" data-act="add-bot" data-l="${l}">+ ${BOT_LEVEL[l]}</button>`).join('')}</div></div>` : ''}
         ${specs.length ? `<div class="label" style="margin:14px 0 8px">관전자 ${specs.length}</div><div class="plist">${specs.map((p) => playerRow(app, p)).join('')}</div>` : ''}
       </div>
     </div>
@@ -96,7 +100,7 @@ export function lobbyView(app) {
       <div class="card col">
         ${host
     ? `<button class="btn lg block" data-act="start" ${players.length < MIN_PLAYERS || !app.dictReady ? 'disabled' : ''}>게임 시작</button>
-           <div class="muted center" style="font-size:13px">${players.length < MIN_PLAYERS ? `최소 ${MIN_PLAYERS}명이 모여야 시작할 수 있어요` : app.dictReady ? '모두 모이면 시작해 주세요' : '사전을 불러오는 중이에요'}</div>`
+           <div class="muted center" style="font-size:13px">${players.length < MIN_PLAYERS ? `최소 ${MIN_PLAYERS}명이 필요해요 · AI를 추가해 인원을 채울 수 있어요` : app.dictReady ? '모두 모이면 시작해 주세요' : '사전을 불러오는 중이에요'}</div>`
     : `<div class="waiting">방장이 게임을 시작하기를 기다리는 중 <span class="dots"><i></i><i></i><i></i></span></div>`}
         <div class="row">
           <button class="btn ghost grow" data-act="tutorial">${ICON.play} 규칙 영상</button>
@@ -121,9 +125,9 @@ function playerRow(app, p) {
   const on = r.online(p.uid);
   return `<div class="pitem">
     ${avatar(p, on ? '' : 'off')}
-    <div class="grow"><div class="nm">${esc(p.name)} ${me ? '<span class="chip">나</span>' : ''}</div>
-      <div class="tag muted">${isHost ? '👑 방장' : p.role === 'spec' ? '관전자' : '플레이어'}${on ? '' : ' · 연결 끊김'}</div></div>
-    ${r.isHost && !me ? `<button class="btn sm dark" data-act="kick" data-u="${p.uid}">강퇴</button>` : ''}
+    <div class="grow"><div class="nm">${esc(p.name)} ${me ? '<span class="chip">나</span>' : ''}${p.bot ? `<span class="chip ai">AI · ${BOT_LEVEL[p.bot.lvl] || '보통'}</span>` : ''}</div>
+      <div class="tag muted">${isHost ? '👑 방장' : p.bot ? '생각하는 AI 플레이어' : p.role === 'spec' ? '관전자' : '플레이어'}${on ? '' : ' · 연결 끊김'}</div></div>
+    ${r.isHost && !me ? `<button class="btn sm dark" data-act="kick" data-u="${p.uid}">${p.bot ? '빼기' : '강퇴'}</button>` : ''}
     ${me && r.meta.status === 'lobby' && p.role === 'spec' && r.playerList().length < MAX_PLAYERS ? '<button class="btn sm ghost" data-act="be-player">참가하기</button>' : ''}
     ${me && r.meta.status === 'lobby' && p.role === 'player' ? '<button class="btn sm dark" data-act="be-spec">관전</button>' : ''}
   </div>`;

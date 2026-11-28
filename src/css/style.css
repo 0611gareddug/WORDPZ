@@ -145,6 +145,7 @@ button { cursor: pointer; }
   font-size: 12px; font-weight: 700; border: 1px solid var(--line); background: rgba(216, 180, 90, .06); color: var(--gold2);
 }
 .chip.red { color: #ffb3aa; border-color: rgba(210, 73, 61, .5); background: rgba(210, 73, 61, .12); }
+.chip.ai { color: #b9cdf3; border-color: rgba(106, 143, 209, .5); background: rgba(106, 143, 209, .14); margin-left: 4px; }
 .chip.green { color: #a9e2bd; border-color: rgba(95, 174, 123, .5); background: rgba(95, 174, 123, .12); }
 
 .seg { display: flex; padding: 4px; gap: 4px; background: #0e0c08; border: 1px solid var(--line); border-radius: 12px; }

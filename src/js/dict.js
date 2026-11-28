@@ -253,3 +253,40 @@ export function topWords(hidden, n = 5) {
   const p = prepare(hidden);
   return p ? p.order.slice(0, n).map((i) => words[i]) : [];
 }
+
+// ───────── AI 플레이어용 보조 함수 ─────────
+export const wordIndex = (w) => (index ? index.get(norm(w)) : undefined);
+export const wordAt = (i) => words[i];
+/** 쏠림 보정된 유사도 (a 기준 b) */
+export const adjSim = (a, b) => cos(a, b) - HUB_LAMBDA * hub[b];
+/** 단어 i와 가장 가까운 단어 k개 (보정 유사도 기준) */
+export function neighborIdx(i, k = 50) {
+  const s = simAll(i);
+  const out = [];
+  for (let j = 0; j < s.length; j++) if (j !== i) out.push([j, s[j] - HUB_LAMBDA * hub[j]]);
+  out.sort((x, y) => y[1] - x[1]);
+  return out.slice(0, k).map((x) => x[0]);
+}
+/** 봉투 난이도별 후보 단어 */
+export const tierPool = (diff) => (tiers[diff] || tiers.normal).slice();
+/** 히든 워드 기준 순위 구간 [lo, hi)의 단어 (점수 포함) */
+export function bandWords(hidden, lo, hi) {
+  const p = prepare(hidden);
+  if (!p) return [];
+  return p.order.slice(lo, hi).map((i) => ({ w: words[i], i, s: scoreIdx(p, i) }));
+}
+const BOT_BAN = /섹스|강간|성폭|매춘|포르노|음란|성기|창녀|자살|병신|지랄|새끼|씨발|좆|보지|자지|오줌|똥|시체|시신|살인|마약|변태|정액|자위|년놈|미친/;
+/** 자주 쓰는 단어(사전 앞쪽 maxIdx개) 사이에서의 순위 구간 [lo, hi) — AI 힌트용 */
+export function bandCommon(hidden, lo, hi, maxIdx = 10000) {
+  const p = prepare(hidden);
+  if (!p) return [];
+  const out = [];
+  let pos = 0;
+  for (const i of p.order) {
+    if (i >= maxIdx || words[i].length < 2 || BOT_BAN.test(words[i])) continue;
+    if (pos >= lo && pos < hi) out.push({ w: words[i], i, s: scoreIdx(p, i) });
+    pos++;
+    if (pos >= hi) break;
+  }
+  return out;
+}

@@ -2,6 +2,7 @@
 // 모든 상태는 DB에 있으므로 방장이 바뀌어도 새 방장이 그대로 이어받습니다.
 import { shuffle, wordHash, norm, vals } from './util.js';
 import { T, MIN_PLAYERS, MAX_STAGE, mult } from './rules.js';
+import { BotBrain } from './bots.js';
 
 export class HostEngine {
   constructor(room) {
@@ -9,10 +10,11 @@ export class HostEngine {
     this.s = room.s;
     this.running = false;
     this.lock = false;
+    this.bots = new BotBrain(room);
     this.timer = setInterval(() => this.step(), 350);
     this.unsub = room.onChange(() => this.step());
   }
-  destroy() { clearInterval(this.timer); this.unsub(); }
+  destroy() { clearInterval(this.timer); this.unsub(); this.bots.destroy(); }
 
   get g() { return this.r.game; }
   now() { return this.s.now(); }
@@ -40,7 +42,7 @@ export class HostEngine {
     const gid = (r.meta.gid || 1) + 1;
     await this.s.update(r.p(''), {
       'meta/status': 'game', 'meta/gid': gid, 'meta/settingsLocked': st,
-      picks: null, hash: null, live: null, reveal: null, ans: null,
+      picks: null, hash: null, live: null, reveal: null, ans: null, botsec: null,
       game: {
         v: 1, phase: 'envelope', round: 1, roster, scores, pieces, names,
         envN: roster.length + 2, deadline: this.now() + T.envelope, startedAt: this.now(),
@@ -50,7 +52,7 @@ export class HostEngine {
   async toLobby() {
     const r = this.r;
     await this.s.update(r.p(''), {
-      'meta/status': 'lobby', game: null, picks: null, hash: null, live: null, reveal: null, ans: null,
+      'meta/status': 'lobby', game: null, picks: null, hash: null, live: null, reveal: null, ans: null, botsec: null,
     });
   }
 
@@ -59,6 +61,7 @@ export class HostEngine {
     if (!this.r.isHost || this.lock) return;
     const g = this.g;
     if (!g || this.r.meta?.status !== 'game') return;
+    try { this.bots.tick(); } catch (e) { console.warn('bots', e); }
     this.lock = true;
     try { await this.advance(g); } catch (e) { console.warn('host', e); } finally { this.lock = false; }
   }
